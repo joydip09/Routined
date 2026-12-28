@@ -5,6 +5,11 @@ import org.junit.Assert.*
 import org.junit.Test
 
 class WidgetPresenterTest {
+    @Test fun `widget does not imply joint teaching for alternative lecturers`() {
+        val lesson = Lesson(DayOfWeek.SUNDAY, LocalTime.NOON, LocalTime.of(13,0), "A", "Studio", "One / Two", "Lab", listOf("A", "B"))
+        val s = Schedule(ZoneOffset.UTC, LocalDate.of(2026,1,1), null, listOf(lesson))
+        assertEquals("A / B", WidgetPresenter.build(s, Instant.parse("2027-01-03T10:00:00Z")).lecturerInitials)
+    }
     @Test fun `compact design exposes course code and lecturer initials`() {
         val zone = ZoneId.of("Asia/Dhaka")
         val one = Lesson(DayOfWeek.SUNDAY, LocalTime.of(10,0), LocalTime.of(11,0), "LAB 101", "Example", "Lecturer A + Lecturer B", "Room", listOf("AA", "BB"))

@@ -16,7 +16,9 @@ object WidgetPresenter {
         val time = "$date · ${item.start.toLocalTime()}–${item.end.toLocalTime()}"
         return WidgetSummary(label, item.lesson.courseName, "${item.lesson.course} · $time",
             "${item.lesson.lecturers} · ${item.lesson.location}", item.lesson.course,
-            item.lesson.lecturerIds.joinToString(" · ").ifEmpty { item.lesson.lecturers },
+            item.lesson.lecturerIds.mapIndexed { i, id ->
+                if (i == 0) id else (if (item.lesson.lecturers.split(" ").filter { it == "/" || it == "+" }.getOrNull(i-1) == "/") " / " else " · ") + id
+            }.joinToString("").ifEmpty { item.lesson.lecturers },
             item.lesson.lecturers, item.lesson.location, time)
     }
 }

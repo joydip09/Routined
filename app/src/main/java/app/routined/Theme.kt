@@ -1,31 +1,50 @@
 package app.routined
 
+import android.content.Context
+import android.content.res.Configuration
+import android.os.Build
 import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.darkColorScheme
-import androidx.compose.material3.lightColorScheme
+import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.graphics.lerp
 
-/** Persisted names are also used by future widget rendering. */
-data class AppearanceSettings(val mode: String = "System", val accent: String = "Ocean")
+data class AppearanceSettings(val mode: String = "System", val accent: String = "System")
+
+internal fun palette(context: Context, settings: AppearanceSettings, night: Boolean =
+    context.resources.configuration.uiMode and Configuration.UI_MODE_NIGHT_MASK == Configuration.UI_MODE_NIGHT_YES): ColorScheme {
+    val dark = when (settings.mode) { "Light" -> false; "Dark" -> true; else -> night }
+    if (settings.accent == "System" && Build.VERSION.SDK_INT >= 31)
+        return if (dark) dynamicDarkColorScheme(context) else dynamicLightColorScheme(context)
+    val (ink, tint) = when (settings.accent) {
+        "Violet" -> Color(0xFF593DB1) to Color(0xFFCBB9FF)
+        "Forest" -> Color(0xFF126144) to Color(0xFF84E4B5)
+        "Coral" -> Color(0xFFA0392F) to Color(0xFFFFB4A4)
+        else -> Color(0xFF07566E) to Color(0xFF78E2E0)
+    }
+    val p = if (dark) tint else ink
+    val fg = if (dark) Color(0xFFF2F5FA) else Color(0xFF141C28)
+    val bg = if (dark) Color(0xFF0F1218) else Color(0xFFF4F6FA)
+    val card = if (dark) Color(0xFF1B2029) else Color.White
+    val soft = lerp(bg, p, if (dark) .18f else .11f)
+    return (if (dark) darkColorScheme() else lightColorScheme()).copy(
+        primary=p, onPrimary=if(dark) Color(0xFF101A21) else Color.White,
+        primaryContainer=soft, onPrimaryContainer=fg, secondary=p, onSecondary=bg,
+        secondaryContainer=soft, onSecondaryContainer=p, background=bg, onBackground=fg,
+        surface=bg, onSurface=fg, surfaceContainer=card, surfaceContainerLow=card,
+        surfaceContainerHigh=lerp(card,p,.05f), surfaceContainerHighest=lerp(card,p,.1f),
+        onSurfaceVariant=lerp(fg,bg,.27f), surfaceVariant=soft, outline=lerp(fg,bg,.48f),
+        outlineVariant=lerp(fg,bg,.85f), surfaceTint=p)
+}
 
 @Composable
 fun RoutinedTheme(settings: AppearanceSettings, content: @Composable (Boolean) -> Unit) {
-    val dark = when (settings.mode) { "Light" -> false; "Dark" -> true; else -> isSystemInDarkTheme() }
-    val palette = when (settings.accent) {
-        "Violet" -> listOf(Color(0xFF6750A4), Color(0xFFEADDFF), Color(0xFFD0BCFF), Color(0xFF4F378B))
-        "Forest" -> listOf(Color(0xFF246B52), Color(0xFFBAEED4), Color(0xFF8CD4B4), Color(0xFF00513A))
-        "Coral" -> listOf(Color(0xFF984A45), Color(0xFFFFDAD5), Color(0xFFFFB4A8), Color(0xFF78332F))
-        else -> listOf(Color(0xFF155E75), Color(0xFFB5EAFB), Color(0xFF80D4EE), Color(0xFF004D61))
-    }
-    val scheme = if (dark) darkColorScheme(primary = palette[2], onPrimary = Color(0xFF122023),
-        primaryContainer = palette[3], onPrimaryContainer = palette[1], secondary = palette[2],
-        secondaryContainer = palette[3], onSecondaryContainer = palette[1],
-        background = Color(0xFF111416), surface = Color(0xFF111416), surfaceContainer = Color(0xFF1D2224))
-    else lightColorScheme(primary = palette[0], onPrimary = Color.White, primaryContainer = palette[1],
-        onPrimaryContainer = Color(0xFF002D38), secondary = palette[0], secondaryContainer = palette[1],
-        onSecondaryContainer = Color(0xFF002D38), background = Color(0xFFF8FAFB),
-        surface = Color(0xFFF8FAFB), surfaceContainer = Color(0xFFEEF2F4))
-    MaterialTheme(colorScheme = scheme) { content(dark) }
+    val night = isSystemInDarkTheme()
+    val dark = when(settings.mode) { "Light" -> false; "Dark" -> true; else -> night }
+    val context = LocalContext.current
+    val config = LocalConfiguration.current
+    val colors = androidx.compose.runtime.remember(settings, config, night) { palette(context, settings, night) }
+    MaterialTheme(colorScheme=colors) { content(dark) }
 }

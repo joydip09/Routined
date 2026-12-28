@@ -4,23 +4,22 @@
 
 Routined is a personal, offline-first Android app. The selected Markdown document is authoritative; cached data is derived and replaceable. The app should remain useful with its last valid schedule when the document is offline, inaccessible or invalid, and must make that stale state visible.
 
-## Planned components
+## Current components
 
-1. **Presentation:** Kotlin + Jetpack Compose screens using Material 3 and ViewModels. Main destinations: Today, Routine, Courses/Faculty and Settings. UI state includes loading, stale data, permissions and validation issues.
-2. **Domain:** pure Kotlin models and operations for class intervals, recurrence, time zones, current/next class, conflict checks and normalized lab blocks. Keep this testable without Android.
-3. **Source and parser:** Android Storage Access Framework document URI with persistable read permission when supported; provider stream -> CommonMark-compatible parser with table support -> versioned schema validation -> normalized domain model. Format is still to be specified.
-4. **Repository and storage:** repository coordinates source and Room cache. Commit only a fully valid revision atomically; store source URI, last-success timestamp and content identity as appropriate. DataStore holds user preferences, including reminder and theme settings. Cache can be regenerated from the source.
+1. **Presentation:** Kotlin + Jetpack Compose screens using Material 3. Main destinations are Today, Routine, Courses/Faculty and Settings. State is currently held by `MainActivity`, not ViewModels.
+2. **Domain:** pure Kotlin models and operations for class intervals, recurrence, time zones, current/next class and conflict checks.
+3. **Source and parser:** Android Storage Access Framework document URI with persisted read access; provider stream -> CommonMark/GFM tables -> versioned schema validation. The v1 format is documented in FORMAT.md.
+4. **Storage:** an atomic last-valid raw Markdown snapshot and Android shared preferences. `SyncRequestGate` prevents obsolete concurrent reads replacing newer selections. Room and DataStore are deferred, not present.
 5. **Notifications:** schedule one alarm per class event with configurable offset, default 10 minutes. Restore/reconcile alarms on data and configuration changes, reboot and relevant clock/timezone changes. Respect notification/exact-alarm permissions; communicate failure or inexact fallback.
 6. **Widgets:** Glance reads persisted schedule/theme, renders current/next class and links to the app. Update on relevant schedule/settings changes and class boundaries, subject to launcher/OS restrictions. Widget is not the authoritative data source.
 
 ## Data flow and failure behavior
 
 ```text
-Markdown document -> read -> parse -> validate -> normalized schedule
-                                              -> atomic Room cache
-                                              -> alarm reconciliation
-                                              -> widget refresh
-Room cache + settings -> dashboard / routine / widget
+Markdown document -> read -> parse -> validate -> atomic raw Markdown snapshot
+                                             -> alarm reconciliation
+                                             -> widget refresh
+Snapshot + preferences -> dashboard / routine / widget
 ```
 
 Read and parse off the main thread. On successful refresh, replace the valid snapshot then reconcile alarms and widget; on failure, retain the old snapshot and present the error and last successful sync. Handle the case where the source changes again during processing, and make reconciliation idempotent. Keep permission and source-read errors distinct from schema errors.

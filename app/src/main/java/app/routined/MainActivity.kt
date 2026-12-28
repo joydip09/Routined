@@ -23,6 +23,7 @@ import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
+    private val syncGate = SyncRequestGate()
     private var schedule by mutableStateOf<Schedule?>(null)
     private var status by mutableStateOf("Choose a version 1 Markdown routine to get started.")
     private var sourceName by mutableStateOf<String?>(null)
@@ -32,14 +33,17 @@ class MainActivity : ComponentActivity() {
     private var reminderMinutes by mutableIntStateOf(10)
     private var notificationAllowed by mutableStateOf(false)
     private var exactAllowed by mutableStateOf(false)
+    private var showPermissionOnboarding by mutableStateOf(false)
     private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationAllowed = notificationsAllowed(this)
+        maybeShowPermissionOnboarding()
         RoutineAlarmScheduler.requestRebuild(this)
     }
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                syncGate.invalidate()
                 getPreferences(MODE_PRIVATE).edit().putString("source", uri.toString()).apply()
                 sourceName = "Selected document"
                 refresh(uri)
@@ -49,7 +53,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val prefs = getPreferences(MODE_PRIVATE)
-        appearance = AppearanceSettings(prefs.getString("appearance_mode", "System") ?: "System", prefs.getString("appearance_accent", "Ocean") ?: "Ocean")
+        appearance = AppearanceSettings(prefs.getString("appearance_mode", "System") ?: "System", prefs.getString("appearance_accent", "System") ?: "System")
         remindersEnabled = prefs.getBoolean("reminders_enabled", true)
         reminderMinutes = prefs.getInt("reminder_minutes", 10)
         sourceName = prefs.getString("source_name", if (sourceUri() != null) "Selected document" else null)
@@ -59,7 +63,12 @@ class MainActivity : ComponentActivity() {
             try {
                 val cached = file.openRead().bufferedReader().use { it.readText() }
                 val parsed = RoutineParser.parse(cached)
-                runOnUiThread { schedule = parsed; status = "Showing last valid routine." }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed) {
+                        schedule = parsed; status = "Showing last valid routine."
+                        maybeShowPermissionOnboarding()
+                    }
+                }
             } catch (_: Exception) { /* no cached routine yet */ }
         }
         setContent {
@@ -81,14 +90,18 @@ class MainActivity : ComponentActivity() {
                         remindersEnabled = enabled; reminderMinutes = minutes
                         getPreferences(MODE_PRIVATE).edit().putBoolean("reminders_enabled", enabled).putInt("reminder_minutes", minutes).apply()
                         RoutineAlarmScheduler.requestRebuild(this)
-                        if (newlyEnabled && Build.VERSION.SDK_INT >= 33 && !notificationAllowed) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                    }, onAllowNotifications = {
-                        if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        else openNotificationSettings()
-                    }, onNotificationSettings = ::openNotificationSettings,
+                        if (newlyEnabled) maybeShowPermissionOnboarding()
+                    }, onAllowNotifications = ::requestNotificationPermission, onNotificationSettings = ::openNotificationSettings,
                     onExactAlarmSettings = ::openExactAlarmSettings,
                     onChoose = { picker.launch(arrayOf("text/markdown", "text/plain", "*/*")) },
                     onRefresh = { sourceUri()?.let(::refresh) ?: run { status = "Choose a file first." } })
+                if (showPermissionOnboarding) {
+                    PermissionOnboardingDialog(notificationAllowed, exactAllowed,
+                        onNotifications = ::requestNotificationPermission,
+                        onNotificationSettings = ::openNotificationSettings,
+                        onExactSettings = ::openExactAlarmSettings,
+                        onDismiss = ::dismissPermissionOnboarding)
+                }
             }
         }
     }
@@ -96,8 +109,28 @@ class MainActivity : ComponentActivity() {
         super.onResume()
         notificationAllowed = notificationsAllowed(this)
         exactAllowed = canUseExactAlarms(this)
+        maybeShowPermissionOnboarding()
         sourceUri()?.let(::refresh)
         RoutineAlarmScheduler.requestRebuild(this)
+    }
+    private fun maybeShowPermissionOnboarding() {
+        if (showPermissionOnboarding && notificationAllowed && exactAllowed) {
+            dismissPermissionOnboarding()
+            return
+        }
+        val seen = getPreferences(MODE_PRIVATE).getBoolean("permission_onboarding_seen", false)
+        if (PermissionOnboardingPolicy.shouldShow(sourceUri() != null && schedule != null, remindersEnabled, seen, notificationAllowed, exactAllowed)) {
+            showPermissionOnboarding = true
+        }
+    }
+    private fun dismissPermissionOnboarding() {
+        showPermissionOnboarding = false
+        getPreferences(MODE_PRIVATE).edit().putBoolean("permission_onboarding_seen", true).apply()
+    }
+    private fun requestNotificationPermission() {
+        if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+        } else openNotificationSettings()
     }
     private fun openNotificationSettings() {
         startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
@@ -108,7 +141,7 @@ class MainActivity : ComponentActivity() {
             catch (_: android.content.ActivityNotFoundException) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
         }
     }
-    override fun onDestroy() { worker.shutdown(); super.onDestroy() }
+    override fun onDestroy() { syncGate.invalidate(); worker.shutdown(); super.onDestroy() }
     private fun sourceUri(): Uri? = getPreferences(MODE_PRIVATE).getString("source", null)?.let(Uri::parse)
     private fun formatSyncTime(time: Long): String = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(time))
     private fun displayName(uri: Uri): String = try {
@@ -117,11 +150,13 @@ class MainActivity : ComponentActivity() {
         } ?: "Selected document"
     } catch (_: Exception) { "Selected document" }
     private fun refresh(uri: Uri) {
+        val token = syncGate.start()
         status = "Checking source…"
         worker.execute {
+            if (!syncGate.isCurrent(token)) return@execute
             val name = displayName(uri)
             runOnUiThread {
-                if (!isFinishing && !isDestroyed && sourceUri() == uri) {
+                if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) {
                     sourceName = name
                     getPreferences(MODE_PRIVATE).edit().putString("source_name", name).apply()
                 }
@@ -141,21 +176,29 @@ class MainActivity : ComponentActivity() {
                 }
                 val markdown = bytes.toString(Charsets.UTF_8)
                 val parsed = RoutineParser.parse(markdown)
-                val file = AtomicFile(File(filesDir, "last-valid.md"))
-                val output = file.startWrite()
-                try { output.write(bytes); file.finishWrite(output) } catch (e: Exception) { file.failWrite(output); throw e }
+                val committed = syncGate.commitIfCurrent(token) {
+                    val file = AtomicFile(File(filesDir, "last-valid.md"))
+                    val output = file.startWrite()
+                    try { output.write(bytes); file.finishWrite(output) } catch (e: Exception) { file.failWrite(output); throw e }
+                }
+                if (!committed) return@execute
                 val syncedAt = System.currentTimeMillis()
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed && sourceUri() == uri) {
-                        getPreferences(MODE_PRIVATE).edit().putLong("last_sync", syncedAt).putString("source_name", name).apply()
-                        schedule = parsed; sourceName = name; lastSync = formatSyncTime(syncedAt); status = "Source synced."
+                    if (!isFinishing && !isDestroyed) {
+                        getPreferences(MODE_PRIVATE).edit().putLong("last_sync", syncedAt).apply()
+                        schedule = parsed; lastSync = formatSyncTime(syncedAt)
+                        maybeShowPermissionOnboarding()
+                        if (syncGate.isCurrent(token) && sourceUri() == uri) {
+                            getPreferences(MODE_PRIVATE).edit().putString("source_name", name).apply()
+                            sourceName = name; status = "Source synced."
+                        }
                         refreshWidgets(applicationContext)
                         RoutineAlarmScheduler.requestRebuild(applicationContext)
                     }
                 }
             } catch (e: Exception) {
                 val reason = if (e is SecurityException) "Access was lost; choose the file again" else e.message ?: "cannot read document"
-                runOnUiThread { if (!isFinishing && !isDestroyed && sourceUri() == uri) status = "Sync failed: $reason. Showing last valid routine, if available." }
+                runOnUiThread { if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) status = "Sync failed: $reason. Showing last valid routine, if available." }
             }
         }
     }

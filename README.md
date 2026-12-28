@@ -2,7 +2,9 @@
 
 Routined is an Android routine app under development. A user-selected Markdown file is the source of truth for courses, faculty and recurring classes. Editing the file should update the app after synchronization, without requiring an account or server.
 
-> **Status:** First development release. The app provides Today, daily routine, course and faculty views, Markdown file settings, themes, four widget designs and configurable class reminders. Widget timing and reminder delivery require further device testing; see [TODO.md](TODO.md).
+> **Status:** 0.3.0-rc1 is installed for personal testing. See [bugs and improvement ideas](docs/UI_AUDIT.md), [test results](docs/TESTING.md) and [remaining work](TODO.md). It is not a published release.
+
+Under **Settings → Appearance**, choose System, Light or Dark. The separate **System** color palette follows the device on Android 12 and later. Choose Ocean, Violet, Forest or Coral to override colors without changing brightness. Older Android versions default to Ocean. Live widgets share these settings.
 
 ## Intended features
 
@@ -31,6 +33,7 @@ Use a physical Android device for installation, UI, notification and widget test
 
 ## Documentation
 
+- [docs/TESTING.md](docs/TESTING.md): installed build, verified behavior and a safe phone-testing checklist.
 - [DEVELOPMENT.md](DEVELOPMENT.md): developer handoff, source map, build and verification.
 - [DESIGN.md](DESIGN.md): finalized baseline design decisions and current scope.
 - [FORMAT.md](FORMAT.md): versioned Markdown format and fictional example.
@@ -44,6 +47,6 @@ With a compatible Android SDK and JDK installed, run `./gradlew :app:testDebugUn
 
 ## Using reminders and widgets
 
-Choose a v1 routine file from Settings. Reminders default to 10 minutes before a class; select the desired lead time in Settings and allow notifications and precise alarms in Android's app settings. If precise alarms are unavailable, Android may deliver alarms late; reminders that arrive after class starts are discarded. External Markdown edits are detected on app resume or manual refresh, not continuously.
+Choose a v1 routine file from Settings. Reminders default to 10 minutes before a class; select the desired lead time in Settings. When needed, the app explains notification and precise-alarm access; Android controls the actual permissions. Settings also offers access to these controls. If precise alarms are unavailable, Android may deliver alarms late; reminders that arrive after class starts are discarded. External Markdown edits are detected on app resume or manual refresh, not continuously.
 
 The launcher offers Strip (4×1), Details (4×2), Studio (3×2), and Compact (2×2). The widgets follow app theme settings. Picker previews show fictional sample data and a fixed dark theme; live widgets reflect the selected routine and app theme. Launcher cell dimensions and Android background scheduling may vary.

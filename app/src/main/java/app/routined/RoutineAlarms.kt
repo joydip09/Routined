@@ -34,8 +34,15 @@ fun cachedSchedule(context: Context): Schedule? = try {
 } catch (_: Exception) { null }
 
 fun canUseExactAlarms(context: Context): Boolean = Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
-fun notificationsAllowed(context: Context): Boolean = NotificationManagerCompat.from(context).areNotificationsEnabled() &&
-    (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED)
+fun notificationsAllowed(context: Context): Boolean {
+    val manager = context.getSystemService(NotificationManager::class.java)
+    val channelBlocked = manager.getNotificationChannel(CHANNEL)?.importance == NotificationManager.IMPORTANCE_NONE
+    return NotificationAccess.isUsable(
+        appEnabled = NotificationManagerCompat.from(context).areNotificationsEnabled(),
+        runtimeGranted = Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+        channelBlocked = channelBlocked
+    )
+}
 
 object RoutineAlarmScheduler {
     private fun pending(context: Context, action: String, data: Uri? = null, fill: Intent.() -> Unit = {}): PendingIntent {
@@ -112,7 +119,7 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         val course = intent.getStringExtra("course").orEmpty()
         val title = intent.getStringExtra("title").orEmpty()
         val text = "$time · ${intent.getStringExtra("location").orEmpty()} · ${intent.getStringExtra("lecturers").orEmpty()}"
-        val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(android.R.drawable.ic_dialog_info)
+        val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_week)
             .setContentTitle("$course · $title").setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_DEFAULT).build()
         try { manager.notify(intent.dataString.hashCode(), notification) } catch (_: SecurityException) { /* Permission changed while receiving. */ }

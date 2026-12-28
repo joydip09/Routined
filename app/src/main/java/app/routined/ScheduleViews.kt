@@ -1,331 +1,342 @@
 package app.routined
 
-import androidx.compose.foundation.horizontalScroll
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
-import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
-import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.FontWeight
-import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import java.time.DayOfWeek
-import java.time.Instant
+import androidx.compose.ui.unit.sp
+import java.time.*
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 data class ReminderSettings(val enabled: Boolean, val minutes: Int, val notificationsAllowed: Boolean, val exactAllowed: Boolean)
-
-private enum class Destination(val label: String, val symbol: String) {
-    TODAY("Today", "◷"), ROUTINE("Routine", "▦"), DIRECTORY("Courses", "◈"), SETTINGS("Settings", "⚙")
+private enum class Destination(val label:String,val icon:Int) {
+    TODAY("Today",R.drawable.ic_today), ROUTINE("Routine",R.drawable.ic_week),
+    DIRECTORY("Courses",R.drawable.ic_book), SETTINGS("Settings",R.drawable.ic_settings)
+}
+private val colors @Composable get() = MaterialTheme.colorScheme
+private val type @Composable get() = MaterialTheme.typography
+private val round = RoundedCornerShape(22.dp)
+private val gap = Arrangement.spacedBy(12.dp)
+private val bottom = PaddingValues(bottom=32.dp)
+private fun DayOfWeek.title() = name.lowercase().replaceFirstChar { it.uppercase() }
+private fun count(n:Int) = if(n==1) "1 class" else "$n classes"
+@Composable private fun Glyph(id:Int, label:String?=null, size:Int=22, tint:Color=LocalContentColor.current) {
+    Icon(painterResource(id),label,Modifier.size(size.dp),tint)
+}
+@Composable private fun Info(icon:Int, text:String, tint:Color=colors.onSurfaceVariant) {
+    Row(horizontalArrangement=Arrangement.spacedBy(9.dp)) {
+        Box(Modifier.padding(top=2.dp)){ Glyph(icon,size=16,tint=tint) }
+        Text(text,style=type.bodyMedium,color=tint)
+    }
+}
+@Composable private fun Heading(text:String, hint:String) {
+    Row(Modifier.fillMaxWidth().padding(top=8.dp),verticalAlignment=Alignment.CenterVertically) {
+        Text(text,Modifier.weight(1f).semantics { heading() },style=type.titleMedium,fontWeight=FontWeight.Bold)
+        Text(hint,style=type.labelMedium,color=colors.onSurfaceVariant)
+    }
+}
+@Composable private fun Panel(body:@Composable ColumnScope.()->Unit) {
+    Surface(Modifier.fillMaxWidth(),shape=round,color=colors.surfaceContainer) {
+        Column(Modifier.padding(18.dp),verticalArrangement=Arrangement.spacedBy(10.dp),content=body)
+    }
+}
+@Composable private fun Empty(title:String, body:String) {
+    Panel { Text(title,style=type.titleMedium); Text(body,color=colors.onSurfaceVariant,style=type.bodyMedium) }
 }
 
 @Composable
-fun RoutinedApp(
-    schedule: Schedule?, status: String, sourceName: String?, lastSync: String?,
-    appearance: AppearanceSettings, onAppearance: (AppearanceSettings) -> Unit,
-    reminderSettings: ReminderSettings, onRemindersChanged: (Boolean, Int) -> Unit,
-    onAllowNotifications: () -> Unit, onNotificationSettings: () -> Unit, onExactAlarmSettings: () -> Unit,
-    onChoose: () -> Unit, onRefresh: () -> Unit
-) {
-    var destination by rememberSaveable { mutableStateOf(Destination.TODAY) }
-    var selectedLesson by remember { mutableStateOf<Lesson?>(null) }
+fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:String?,appearance:AppearanceSettings,
+    onAppearance:(AppearanceSettings)->Unit,reminderSettings:ReminderSettings,onRemindersChanged:(Boolean,Int)->Unit,
+    onAllowNotifications:()->Unit,onNotificationSettings:()->Unit,onExactAlarmSettings:()->Unit,onChoose:()->Unit,onRefresh:()->Unit) {
+    var dest by rememberSaveable { mutableStateOf(Destination.TODAY) }
+    var selected by remember(schedule) { mutableStateOf<Lesson?>(null) }
+    val open:(Lesson)->Unit = { selected=it }
+    val states=rememberSaveableStateHolder()
     var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(Unit) { while (true) { now = Instant.now(); delay(10_000) } }
-    Scaffold(
-        containerColor = MaterialTheme.colorScheme.background,
-        bottomBar = {
-            NavigationBar {
-                Destination.entries.forEach { item ->
-                    NavigationBarItem(selected = destination == item, onClick = { destination = item },
-                        icon = { Text(item.symbol, style = MaterialTheme.typography.titleLarge) },
-                        label = { Text(item.label, maxLines = 1) }, alwaysShowLabel = true)
+    LaunchedEffect(Unit) { while(true) { now=Instant.now(); delay(10000) } }
+    val timeline=remember(schedule,now){ schedule?.let { ScheduleTimeline.at(it,now) } }
+    val failed=status.startsWith("Sync failed") || status.startsWith("Unable")
+    BackHandler(dest!=Destination.TODAY && selected==null){ dest=Destination.TODAY }
+    Scaffold(containerColor=colors.background,bottomBar={
+        NavigationBar(containerColor=colors.surfaceContainer,tonalElevation=0.dp) {
+            Destination.entries.forEach { tab ->
+                NavigationBarItem(dest==tab,{ dest=tab },icon={ Glyph(tab.icon,size=23) },
+                    label={ Text(tab.label,style=type.labelMedium,fontWeight=if(dest==tab) FontWeight.Bold else FontWeight.Normal) },
+                    colors=NavigationBarItemDefaults.colors(indicatorColor=colors.primary,selectedIconColor=colors.onPrimary,selectedTextColor=colors.primary))
+            }
+        }
+    }) { inner ->
+        Box(Modifier.fillMaxSize().padding(inner).imePadding(),contentAlignment=Alignment.TopCenter) {
+            Column(Modifier.widthIn(max=700.dp).fillMaxSize().padding(horizontal=18.dp)) {
+                Row(Modifier.fillMaxWidth().padding(vertical=15.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        val today=dest==Destination.TODAY
+                        val title=when { today && timeline?.showingTomorrow==true -> "Tomorrow"; dest==Destination.DIRECTORY -> "Directory"; else -> dest.label }
+                        Text(title,Modifier.semantics { heading() },style=type.headlineLarge,letterSpacing=(-1).sp,fontWeight=FontWeight.Bold)
+                        val hint=when(dest) {
+                            Destination.TODAY -> timeline?.displayDate?.format(DateTimeFormatter.ofPattern("EEEE, d MMMM")) ?: "Routined"
+                            Destination.ROUTINE -> schedule?.let { "${count(it.classes.size)} per week" } ?: "Weekly timetable"
+                            Destination.DIRECTORY -> schedule?.let { "${it.courses.size} courses  ·  ${it.faculty.size} faculty" } ?: "Courses and faculty"
+                            Destination.SETTINGS -> "Routined  ·  ${BuildConfig.VERSION_NAME}"
+                        }
+                        Text(hint,style=type.bodyMedium,color=colors.onSurfaceVariant)
+                    }
+                    if(dest!=Destination.SETTINGS && sourceName!=null) FilledTonalIconButton(onClick=onRefresh,enabled=status!="Checking source…",modifier=Modifier.size(48.dp)) {
+                        if(status=="Checking source…") CircularProgressIndicator(Modifier.size(19.dp),strokeWidth=2.dp) else Glyph(R.drawable.ic_refresh,"Refresh routine")
+                    }
+                }
+                states.SaveableStateProvider(dest.name) {
+                    if(dest==Destination.SETTINGS) SettingsScreen(schedule,status,sourceName,lastSync,appearance,onAppearance,reminderSettings,onRemindersChanged,onAllowNotifications,onNotificationSettings,onExactAlarmSettings,onChoose,onRefresh)
+                    else if(schedule==null || timeline==null) Column(Modifier.verticalScroll(rememberScrollState())) {
+                        Panel {
+                            Glyph(R.drawable.ic_week,size=42,tint=colors.primary)
+                            Text("Your week in one place",style=type.headlineSmall,fontWeight=FontWeight.Bold)
+                            Text(if(failed) status else "Choose a version 1 Markdown routine to see your classes, lecturers and reminders.",color=if(failed) colors.error else colors.onSurfaceVariant)
+                            Button(onClick=onChoose){ Text("Choose routine") }
+                        }
+                    } else when(dest) {
+                        Destination.TODAY -> TodayScreen(schedule,timeline,now,failed,{dest=Destination.SETTINGS},open)
+                        Destination.ROUTINE -> RoutineScreen(schedule,now,open)
+                        Destination.DIRECTORY -> DirectoryScreen(schedule,open)
+                        else -> Unit
+                    }
                 }
             }
         }
-    ) { inner ->
-        Column(Modifier.fillMaxSize().padding(inner).padding(horizontal = 20.dp)) {
-            Row(Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 12.dp), verticalAlignment = Alignment.CenterVertically) {
-                Column(Modifier.weight(1f)) {
-                    Text("ROUTINED", color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                    Text(destination.label, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+    }
+    selected?.let { lesson ->
+        Sheet({selected=null}) {
+            Text(lesson.course,color=colors.primary,style=type.labelLarge)
+            Text(lesson.courseName,style=type.headlineSmall,fontWeight=FontWeight.Bold)
+            HorizontalDivider(color=colors.outlineVariant)
+            Info(R.drawable.ic_today,"${lesson.day.title()}  ·  ${lesson.start}–${lesson.end}")
+            Info(R.drawable.ic_person,lesson.lecturers); Info(R.drawable.ic_pin,lesson.location)
+            Info(R.drawable.ic_bell,when { !reminderSettings.enabled -> "Reminders off"; !reminderSettings.notificationsAllowed -> "Notifications blocked"; else -> "${reminderSettings.minutes} min before class" })
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable private fun Sheet(close:()->Unit, content:@Composable ColumnScope.()->Unit) {
+    ModalBottomSheet(onDismissRequest=close,sheetState=rememberModalBottomSheetState(skipPartiallyExpanded=true),containerColor=colors.surfaceContainer) {
+        Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start=22.dp,end=22.dp,bottom=24.dp),verticalArrangement=gap) {
+            content(); OutlinedButton(close,Modifier.fillMaxWidth()){ Text("Done") }
+        }
+    }
+}
+
+@Composable private fun TodayScreen(schedule:Schedule,t:Timeline,now:Instant,failed:Boolean,settings:()->Unit,open:(Lesson)->Unit) {
+    val focused=t.current ?: t.next
+    LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
+        if(failed) item { Surface(onClick=settings,shape=round,color=colors.errorContainer) { Text("Sync failed. Showing the last valid routine. Tap for details.",Modifier.fillMaxWidth().padding(16.dp)) } }
+        if(focused!=null) item { Hero(focused,t.current!=null,now,open) }
+        else item { Empty("All clear","No more classes in this term.") }
+        if(t.current!=null && t.next!=null) item {
+            Surface(onClick={open(t.next.lesson)},shape=round,color=colors.secondaryContainer) {
+                Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=gap) {
+                    Glyph(R.drawable.ic_today); Column(Modifier.weight(1f)) {
+                        Text("Up next  ·  ${t.next.start.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))}",style=type.labelMedium)
+                        Text(t.next.lesson.courseName,style=type.titleMedium)
+                    }; Glyph(R.drawable.ic_right)
                 }
-                Text(if (schedule == null) "NO ROUTINE" else "YOUR ROUTINE", color = MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.labelSmall)
-            }
-            when (destination) {
-                Destination.TODAY -> TodayScreen(schedule, now, status, onChoose) { selectedLesson = it }
-                Destination.ROUTINE -> RoutineScreen(schedule, now, onChoose) { selectedLesson = it }
-                Destination.DIRECTORY -> DirectoryScreen(schedule, onChoose) { selectedLesson = it }
-                Destination.SETTINGS -> SettingsScreen(schedule, status, sourceName, lastSync, appearance, onAppearance,
-                    reminderSettings, onRemindersChanged, onAllowNotifications, onNotificationSettings, onExactAlarmSettings, onChoose, onRefresh)
             }
         }
-    }
-    selectedLesson?.let { lesson -> LessonDetails(lesson) { selectedLesson = null } }
-}
-
-@Composable
-private fun TodayScreen(schedule: Schedule?, now: Instant, status: String, onChoose: () -> Unit, onLesson: (Lesson) -> Unit) {
-    if (schedule == null) {
-        EmptyScreen("Your day starts here", "Choose a Markdown routine to see your next class and daily schedule.", "Choose routine", onChoose)
-        return
-    }
-    val timeline = remember(schedule, now) { ScheduleTimeline.at(schedule, now) }
-    val date = now.atZone(schedule.timezone).format(DateTimeFormatter.ofPattern("EEEE, d MMMM"))
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Text(date, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodyLarge) }
-        if (status.startsWith("Sync failed")) item {
-            Surface(color = MaterialTheme.colorScheme.errorContainer, shape = RoundedCornerShape(16.dp)) {
-                Text("Source unavailable or invalid. Showing the last valid routine; open Settings for details.",
-                    Modifier.fillMaxWidth().padding(16.dp), color = MaterialTheme.colorScheme.onErrorContainer)
-            }
-        }
-        if (timeline.current != null) item { FeaturedClass("IN PROGRESS", timeline.current, onLesson) }
-        if (timeline.next != null) item { FeaturedClass("UP NEXT", timeline.next, onLesson) }
-        else item { MessageCard("All clear", "No upcoming classes in this term.") }
-        item { SectionHeading("Today's schedule", "${timeline.today.size} ${if (timeline.today.size == 1) "class" else "classes"}") }
-        if (timeline.today.isEmpty()) item { MessageCard("A little breathing room", "No classes scheduled today.") }
-        items(timeline.today) { occurrence -> LessonCard(occurrence.lesson, onLesson) }
-        item { Text("Times shown in ${schedule.timezone.id}. Holidays and one-off changes are not included.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        item { Heading(if(t.showingTomorrow) "Tomorrow’s classes" else "Today’s classes",count(t.displayClasses.size)) }
+        if(t.displayClasses.isEmpty()) item { Empty("No classes scheduled", "See Routine for the weekly timetable.") }
+        items(t.displayClasses) { row -> LessonRow(row.lesson,open,row==t.current,!now.isBefore(row.end.toInstant())) }
+        item { Info(R.drawable.ic_week,"Weekly routine  ·  ${schedule.timezone.id}") }
     }
 }
 
-@Composable
-private fun RoutineScreen(schedule: Schedule?, now: Instant, onChoose: () -> Unit, onLesson: (Lesson) -> Unit) {
-    if (schedule == null) { EmptyScreen("Your week at a glance", "Choose a routine to browse your classes by day.", "Choose routine", onChoose); return }
-    val localDay = now.atZone(schedule.timezone).dayOfWeek.value
-    var selected by rememberSaveable(schedule.timezone.id) { mutableIntStateOf(localDay) }
-    val day = DayOfWeek.of(selected)
-    val classes = schedule.classes.filter { it.day == day }
-    Column(Modifier.fillMaxSize()) {
-        Text("Pick a day to see your classes.", color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Spacer(Modifier.height(12.dp))
-        Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            DayOfWeek.entries.forEach { value ->
-                FilterChip(selected = value.value == selected, onClick = { selected = value.value },
-                    label = { Text(value.name.take(3).lowercase().replaceFirstChar { it.uppercase() }) })
+@Composable private fun Hero(event:ClassOccurrence,live:Boolean,now:Instant,open:(Lesson)->Unit) {
+    val l=event.lesson
+    val fg=colors.onPrimary
+    val target=if(live) event.end else event.start
+    val mins=(Duration.between(now,target.toInstant()).seconds+59)/60
+    val eta=when { mins>=1440 -> event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM")); mins>=60 -> "${mins/60}h ${mins%60}m"; else -> "${mins}m" }
+    Surface(onClick={open(l)},shape=RoundedCornerShape(28.dp),color=colors.primary,contentColor=fg) {
+        Column(Modifier.fillMaxWidth().drawBehind {
+            for(i in 1..5) drawCircle(fg.copy(alpha=.085f),(34+i*14).dp.toPx(),Offset(size.width*.96f,8.dp.toPx()),style=Stroke(2.dp.toPx()))
+        }.padding(20.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
+            Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                Text(if(live) "IN PROGRESS" else "UP NEXT",Modifier.background(fg.copy(alpha=.15f),CircleShape).padding(horizontal=10.dp,vertical=5.dp),style=type.labelSmall,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
+                Text(if(live) "$eta left" else if(mins<1440) "In $eta" else eta,Modifier.weight(1f),style=type.labelLarge)
+                Glyph(R.drawable.ic_right)
             }
-        }
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { SectionHeading(day.name.lowercase().replaceFirstChar { it.uppercase() }, "${classes.size} ${if (classes.size == 1) "class" else "classes"}") }
-            if (classes.isEmpty()) item { MessageCard("Nothing scheduled", "There are no classes on this day.") }
-            items(classes) { LessonCard(it, onLesson) }
-            item { Text("Weekly pattern · ${schedule.timezone.id}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+            Text(l.courseName,style=type.headlineSmall,letterSpacing=(-.6).sp,fontWeight=FontWeight.Bold)
+            Text("${l.course}  ·  ${event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM"))}  ·  ${l.start}–${l.end}",style=type.labelLarge)
+            if(live) {
+                val elapsed=Duration.between(event.start.toInstant(),now).seconds
+                val length=Duration.between(event.start,event.end).seconds.coerceAtLeast(1)
+                LinearProgressIndicator(progress={ (elapsed.toFloat()/length).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth().padding(vertical=3.dp),color=fg,trackColor=fg.copy(alpha=.22f))
+            } else HorizontalDivider(color=fg.copy(alpha=.22f))
+            Info(R.drawable.ic_person,l.lecturers,fg); Info(R.drawable.ic_pin,l.location,fg)
         }
     }
 }
 
-@Composable
-private fun DirectoryScreen(schedule: Schedule?, onChoose: () -> Unit, onLesson: (Lesson) -> Unit) {
-    if (schedule == null) { EmptyScreen("Meet your courses", "Courses and lecturers appear here once you choose a routine.", "Choose routine", onChoose); return }
-    var facultyTab by rememberSaveable { mutableStateOf(false) }
+@Composable private fun LessonRow(l:Lesson,open:(Lesson)->Unit,live:Boolean=false,done:Boolean=false) {
+    val detailInk=if(live) colors.onPrimaryContainer else colors.onSurfaceVariant
+    Surface(onClick={open(l)},shape=round,color=if(live) colors.primaryContainer else colors.surfaceContainer, contentColor=if(live) colors.onPrimaryContainer else colors.onSurface) {
+        Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=gap) {
+            Column { Text(l.start.toString(),style=type.titleMedium,fontWeight=FontWeight.Bold); Text(l.end.toString(),style=type.bodySmall,color=detailInk) }
+            Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
+                Text(l.course+when {live -> "  ·  In progress";done -> "  ·  Finished";else -> ""},color=if(live) colors.onPrimaryContainer else colors.primary,style=type.labelMedium,fontWeight=FontWeight.Bold)
+                Text(l.courseName,style=type.titleMedium,fontWeight=FontWeight.SemiBold)
+                Text("${l.lecturers}  ·  ${l.location.substringAfterLast(',').trim()}",style=type.bodySmall,color=detailInk)
+            }
+            Glyph(R.drawable.ic_right,size=16,tint=detailInk)
+        }
+    }
+}
+
+@Composable private fun RoutineScreen(schedule:Schedule,now:Instant,open:(Lesson)->Unit) {
+    val local=now.atZone(schedule.timezone).dayOfWeek
+    var pick by rememberSaveable(schedule.timezone.id){mutableIntStateOf(0)}
+    val day=if(pick==0) local else DayOfWeek.of(pick)
+    val classes=schedule.classes.filter { it.day==day }
+    val days=listOf(DayOfWeek.SUNDAY)+DayOfWeek.entries.dropLast(1)
+    LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
+        item {
+            Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
+                days.forEach { d ->
+                    val chosen=day==d
+                    Surface(onClick={ pick=if(d==local) 0 else d.value },modifier=Modifier.weight(1f).semantics { selected=chosen; contentDescription=d.title() },shape=RoundedCornerShape(16.dp),color=if(chosen) colors.primary else colors.surfaceContainer) {
+                        Column(Modifier.padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
+                            Text(d.title().take(2),style=type.labelLarge,fontWeight=FontWeight.Bold)
+                            Box(Modifier.size(5.dp).background(if(schedule.classes.any { it.day==d }) LocalContentColor.current else Color.Transparent,CircleShape))
+                        }
+                    }
+                }
+            }
+        }
+        item { Row(verticalAlignment=Alignment.CenterVertically) {
+            Text(day.title(),Modifier.weight(1f),style=type.titleLarge,fontWeight=FontWeight.Bold)
+            if(day!=local) TextButton({pick=0}){Text("Today")}
+            Text(count(classes.size),style=type.labelMedium,color=colors.onSurfaceVariant)
+        } }
+        if(classes.isEmpty()) item { Empty("Day off","No weekly classes on ${day.title()}.") }
+        items(classes) { LessonRow(it,open) }
+        item { Info(R.drawable.ic_week,"Weekly pattern  ·  ${schedule.timezone.id}") }
+    }
+}
+
+@Composable private fun DirectoryScreen(schedule:Schedule,open:(Lesson)->Unit) {
+    var faculty by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
-    var detail by remember { mutableStateOf<String?>(null) }
-    val entries = if (facultyTab) schedule.faculty else schedule.courses
-    val filtered = entries.entries.filter { it.key.contains(query, true) || it.value.contains(query, true) }.sortedBy { it.key }
-    Column(Modifier.fillMaxSize()) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = !facultyTab, onClick = { facultyTab = false; detail = null; query = "" }, label = { Text("Courses") })
-            FilterChip(selected = facultyTab, onClick = { facultyTab = true; detail = null; query = "" }, label = { Text("Faculty") })
-        }
-        Spacer(Modifier.height(8.dp))
-        OutlinedTextField(value = query, onValueChange = { query = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-            label = { Text(if (facultyTab) "Search faculty" else "Search courses") })
-        Spacer(Modifier.height(12.dp))
-        LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            item { SectionHeading(if (facultyTab) "Faculty" else "Courses", "${filtered.size} shown") }
-            if (filtered.isEmpty()) item { MessageCard("No matches", "Try another search or check your routine file.") }
-            items(filtered, key = { it.key }) { entry ->
-                Card(onClick = { detail = entry.key }, modifier = Modifier.fillMaxWidth()) {
-                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(entry.key, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                            Text(entry.value, style = MaterialTheme.typography.titleMedium)
-                        }
-                        Text("›", style = MaterialTheme.typography.headlineMedium, color = MaterialTheme.colorScheme.primary)
+    var detail by remember(schedule) { mutableStateOf<String?>(null) }
+    val entries=if(faculty) schedule.faculty else schedule.courses
+    val rows=entries.filter { it.key.contains(query.trim(),true)||it.value.contains(query.trim(),true) }.toSortedMap().entries.toList()
+    Column(verticalArrangement=gap) {
+        Options(listOf("Courses","Faculty"),if(faculty) "Faculty" else "Courses") { faculty=it=="Faculty"; query=""; detail=null }
+        OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,shape=round,
+            leadingIcon={ Glyph(R.drawable.ic_search) },trailingIcon={ if(query.isNotEmpty()) IconButton({query=""}){Glyph(R.drawable.ic_close,"Clear search")} },
+            placeholder={Text(if(faculty) "Name or initials" else "Course name or code")})
+        key(faculty,query) { LazyColumn(contentPadding=bottom,verticalArrangement=Arrangement.spacedBy(8.dp)) {
+            if(rows.isEmpty()) item { Empty("No matches","Try a shorter name or code.") }
+            items(rows,key={it.key}) { e ->
+                Surface(onClick={detail=e.key},shape=round,color=colors.surfaceContainer) {
+                    Row(Modifier.fillMaxWidth().padding(15.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=gap) {
+                        Box(Modifier.size(42.dp).background(colors.primaryContainer,CircleShape),contentAlignment=Alignment.Center){Glyph(if(faculty) R.drawable.ic_person else R.drawable.ic_book,tint=colors.onPrimaryContainer)}
+                        Column(Modifier.weight(1f)) { Text(e.key,style=type.labelMedium,color=colors.primary); Text(e.value,style=type.titleMedium) }
+                        Glyph(R.drawable.ic_right,size=18,tint=colors.onSurfaceVariant)
                     }
                 }
             }
+        } }
+    }
+    detail?.let { id -> Sheet({detail=null}) {
+        Text(id,color=colors.primary,style=type.labelLarge); Text(entries[id].orEmpty(),style=type.headlineSmall,fontWeight=FontWeight.Bold)
+        val related=schedule.classes.filter { if(faculty) id in it.lecturerIds else it.course==id }
+        Heading("Weekly schedule",count(related.size))
+        related.forEach { l -> Surface(onClick={detail=null;open(l)},color=colors.surfaceContainerHighest,shape=RoundedCornerShape(16.dp)) {
+            Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
+                Text("${l.day.title()}  ·  ${l.start}–${l.end}",style=type.titleSmall)
+                Text(if(faculty) "${l.course} · ${l.courseName}" else l.lecturers,style=type.bodyMedium)
+                Text(l.location,style=type.bodySmall)
+            }
+        } }
+    } }
+}
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun Options(values:List<String>,current:String,choose:(String)->Unit) {
+    FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
+        values.forEach { option ->
+            FilterChip(selected=option==current,onClick={choose(option)},shape=CircleShape,label={Text(option)},
+                colors=FilterChipDefaults.filterChipColors(selectedContainerColor=colors.primary,selectedLabelColor=colors.onPrimary))
         }
     }
-    detail?.let { key ->
-        val name = entries[key]
-        if (name != null) {
-            val related = schedule.classes.filter { if (facultyTab) key in it.lecturerIds else it.course == key }
-            AlertDialog(onDismissRequest = { detail = null }, title = { Text(name) }, text = {
-                Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text(key, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-                    Text(if (related.isEmpty()) "No classes scheduled." else "Scheduled classes", style = MaterialTheme.typography.titleSmall)
-                    related.forEach { lesson ->
-                        Card(onClick = { detail = null; onLesson(lesson) }, modifier = Modifier.fillMaxWidth(),
-                            shape = RoundedCornerShape(12.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-                            Column(Modifier.fillMaxWidth().padding(12.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                                Text("${lesson.day.name.lowercase().replaceFirstChar { it.uppercase() }} · ${lesson.start}–${lesson.end}",
-                                    style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.primary)
-                                Text("${lesson.course} · ${lesson.courseName}", style = MaterialTheme.typography.bodyMedium)
-                            }
-                        }
+}
+@Composable private fun Group(icon:Int,title:String,body:@Composable ColumnScope.()->Unit) {
+    Panel {
+        Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=gap){ Glyph(icon,tint=colors.primary); Text(title,style=type.titleMedium,fontWeight=FontWeight.Bold) }
+        body()
+    }
+}
+@OptIn(ExperimentalLayoutApi::class)
+@Composable private fun SettingsScreen(schedule:Schedule?,status:String,sourceName:String?,lastSync:String?,appearance:AppearanceSettings,
+    change:(AppearanceSettings)->Unit,r:ReminderSettings,remind:(Boolean,Int)->Unit,allow:()->Unit,notifications:()->Unit,exact:()->Unit,choose:()->Unit,refresh:()->Unit) {
+    val context=LocalContext.current
+    LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
+        item { Group(R.drawable.ic_file,"Routine file") {
+            Text(sourceName ?: "No file selected",style=type.bodyLarge)
+            Text(status,style=type.bodyMedium,color=if(status.startsWith("Sync failed")||status.startsWith("Unable")) colors.error else colors.onSurfaceVariant)
+            lastSync?.let { Text("Last successful sync: $it",style=type.bodySmall) }
+            schedule?.let { Text(it.timezone.id,style=type.bodySmall) }
+            FlowRow(horizontalArrangement=gap) { Button(choose){Text("Choose file")}; OutlinedButton(refresh,enabled=sourceName!=null && status!="Checking source…"){Text("Refresh")} }
+        } }
+        item { Group(R.drawable.ic_palette,"Appearance") {
+            Options(listOf("System","Light","Dark"),appearance.mode){change(appearance.copy(mode=it))}
+            Text("Color palette",style=type.titleSmall)
+            FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+                val options=if(android.os.Build.VERSION.SDK_INT>=31) listOf("System","Ocean","Violet","Forest","Coral") else listOf("Ocean","Violet","Forest","Coral")
+                options.forEach { name ->
+                    val p=palette(context,appearance.copy(accent=name))
+                    val picked=name==appearance.accent || (name=="Ocean" && appearance.accent !in options)
+                    Column(Modifier.clip(RoundedCornerShape(14.dp)).clickable {change(appearance.copy(accent=name))}.semantics { selected=picked }.padding(horizontal=3.dp,vertical=6.dp).widthIn(min=44.dp),horizontalAlignment=Alignment.CenterHorizontally) {
+                        Box(Modifier.size(34.dp).background(p.primary,CircleShape),contentAlignment=Alignment.Center){ if(picked) Glyph(R.drawable.ic_check,tint=p.onPrimary) }
+                        Text(name,Modifier.padding(top=5.dp),style=type.labelSmall)
                     }
                 }
-            }, confirmButton = { TextButton(onClick = { detail = null }) { Text("Close") } })
-        }
-    }
-}
-
-@Composable
-private fun SettingsScreen(schedule: Schedule?, status: String, sourceName: String?, lastSync: String?, appearance: AppearanceSettings,
-                           onAppearance: (AppearanceSettings) -> Unit, reminders: ReminderSettings, onRemindersChanged: (Boolean, Int) -> Unit,
-                           onAllowNotifications: () -> Unit, onNotificationSettings: () -> Unit, onExactAlarmSettings: () -> Unit,
-                           onChoose: () -> Unit, onRefresh: () -> Unit) {
-    LazyColumn(contentPadding = PaddingValues(bottom = 24.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
-        item { Text("Make Routined yours.", color = MaterialTheme.colorScheme.onSurfaceVariant) }
-        item {
-            SettingsCard("ROUTINE SOURCE", "Markdown file") {
-                Text(sourceName ?: "No file selected", style = MaterialTheme.typography.titleMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                Text(lastSync?.let { "Last successful sync $it" } ?: "Not synced yet", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Spacer(Modifier.height(6.dp))
-                Text(status, style = MaterialTheme.typography.bodySmall, color = if (status.startsWith("Sync failed")) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    TextButton(onClick = onChoose) { Text("Choose file") }
-                    TextButton(onClick = onRefresh) { Text("Refresh") }
-                }
-                if (schedule != null) Text("Time zone: ${schedule.timezone.id}", style = MaterialTheme.typography.bodySmall)
             }
-        }
-        item {
-            SettingsCard("APPEARANCE", "Theme") {
-                Text("Choose how the app looks.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                ChoiceRow(listOf("System", "Light", "Dark"), appearance.mode) { onAppearance(appearance.copy(mode = it)) }
-                Spacer(Modifier.height(4.dp))
-                Text("Accent colour", style = MaterialTheme.typography.titleSmall)
-                ChoiceRow(listOf("Ocean", "Violet", "Forest", "Coral"), appearance.accent) { onAppearance(appearance.copy(accent = it)) }
+            Text(if(android.os.Build.VERSION.SDK_INT>=31) "System colors follow your device. Widgets use the same palette." else "Widgets use the same colors as the app.",style=type.bodySmall,color=colors.onSurfaceVariant)
+        } }
+        item { Group(R.drawable.ic_bell,"Class reminders") {
+            Row(verticalAlignment=Alignment.CenterVertically) { Text("Notify before class",Modifier.weight(1f)); Switch(r.enabled,{remind(it,r.minutes)},Modifier.semantics {contentDescription="Class reminders"}) }
+            if(r.enabled) Options(listOf("5 min","10 min","15 min","30 min"),"${r.minutes} min"){remind(true,it.substringBefore(' ').toInt())}
+            HorizontalDivider(color=colors.outlineVariant)
+            if(r.notificationsAllowed) Info(R.drawable.ic_check,"Notifications allowed") else {
+                Text("Notifications blocked",color=colors.error); TextButton(allow){Text("Allow notifications")}; TextButton(notifications){Text("Notification settings")}
             }
-        }
-        item {
-            SettingsCard("REMINDERS", "Before each class") {
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                    Text(if (reminders.enabled) "Reminders on" else "Reminders off", Modifier.weight(1f))
-                    Switch(checked = reminders.enabled, onCheckedChange = { onRemindersChanged(it, reminders.minutes) })
-                }
-                Text("Remind me before class", style = MaterialTheme.typography.titleSmall)
-                ChoiceRow(listOf("5 min", "10 min", "15 min", "30 min"), "${reminders.minutes} min") {
-                    onRemindersChanged(reminders.enabled, it.substringBefore(' ').toInt())
-                }
-                Text(if (reminders.notificationsAllowed) "Notifications allowed" else "Notifications are blocked; reminders cannot appear.",
-                    style = MaterialTheme.typography.bodySmall, color = if (reminders.notificationsAllowed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-                if (!reminders.notificationsAllowed) {
-                    TextButton(onClick = onAllowNotifications) { Text("Allow notifications") }
-                    TextButton(onClick = onNotificationSettings) { Text("Open notification settings") }
-                }
-                Text(if (reminders.exactAllowed) "Precise alarms allowed" else "Precise alarms are off; reminders and widget updates may be late.",
-                    style = MaterialTheme.typography.bodySmall, color = if (reminders.exactAllowed) MaterialTheme.colorScheme.onSurfaceVariant else MaterialTheme.colorScheme.error)
-                if (!reminders.exactAllowed) TextButton(onClick = onExactAlarmSettings) { Text("Allow precise alarms") }
+            if(r.exactAllowed) Info(R.drawable.ic_check,"Precise alarms allowed") else {
+                Text("Android may delay reminders and widget updates.",color=colors.error); TextButton(exact){Text("Allow precise alarms")}
             }
-        }
-        item {
-            SettingsCard("HOME SCREEN", "Routined widget") {
-                Text("Add Routined from your launcher's widget picker. The widget follows this theme and shows your current or next class.",
-                    style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-        item { Text("Version 0.1 · Your routine stays on this device. External file changes are checked when the app resumes or you refresh.",
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        } }
+        item { Group(R.drawable.ic_tiles,"Home screen") {
+            Text("Long-press an empty spot on your home screen. Choose Widgets, then Routined.",style=type.bodyMedium)
+            Text("Strip 4×1   ·   Details 4×2   ·   Studio 3×2   ·   Compact 2×2",style=type.bodySmall,color=colors.onSurfaceVariant)
+        } }
+        item { Text("Routined checks your file when you open the app or refresh. If an edit is invalid, the last valid schedule stays active.",style=type.bodySmall,color=colors.onSurfaceVariant) }
     }
-}
-
-@Composable
-private fun ChoiceRow(options: List<String>, selected: String, choose: (String) -> Unit) {
-    Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-        options.forEach { option -> FilterChip(selected = selected == option, onClick = { choose(option) }, label = { Text(option) }) }
-    }
-}
-
-@Composable
-private fun SettingsCard(eyebrow: String, title: String, content: @Composable ColumnScope.() -> Unit) {
-    Card(modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(22.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-            Text(eyebrow, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
-            Text(title, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-            content()
-        }
-    }
-}
-
-@Composable
-private fun EmptyScreen(title: String, body: String, action: String, onAction: () -> Unit) {
-    Column(Modifier.fillMaxSize().padding(vertical = 30.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-        Text(body, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        Button(onClick = onAction) { Text(action) }
-    }
-}
-
-@Composable
-private fun SectionHeading(title: String, trailing: String) {
-    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-        Text(title, Modifier.weight(1f), style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text(trailing, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.labelMedium)
-    }
-}
-
-@Composable
-private fun MessageCard(title: String, description: String) {
-    Card(Modifier.fillMaxWidth(), shape = RoundedCornerShape(20.dp), colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(title, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-            Text(description, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-    }
-}
-
-@Composable
-private fun FeaturedClass(label: String, occurrence: ClassOccurrence, onLesson: (Lesson) -> Unit) {
-    val date = occurrence.start.format(DateTimeFormatter.ofPattern("EEE, d MMM"))
-    Card(onClick = { onLesson(occurrence.lesson) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(24.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer)) {
-        Column(Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Text(label, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold, color = MaterialTheme.colorScheme.onPrimaryContainer)
-            Text(occurrence.lesson.courseName, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.SemiBold)
-            Text(occurrence.lesson.course, style = MaterialTheme.typography.labelLarge)
-            HorizontalDivider(Modifier.padding(vertical = 4.dp), color = MaterialTheme.colorScheme.onPrimaryContainer.copy(alpha = .2f))
-            Text("$date · ${occurrence.start.toLocalTime()}–${occurrence.end.toLocalTime()}")
-            Text("${occurrence.lesson.location} · ${occurrence.lesson.lecturers}", style = MaterialTheme.typography.bodyMedium)
-        }
-    }
-}
-
-@Composable
-private fun LessonCard(lesson: Lesson, onLesson: (Lesson) -> Unit) {
-    Card(onClick = { onLesson(lesson) }, modifier = Modifier.fillMaxWidth(), shape = RoundedCornerShape(18.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainer)) {
-        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            Column { Text(lesson.start.toString(), fontWeight = FontWeight.Bold); Text(lesson.end.toString(), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
-            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(lesson.courseName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("${lesson.course} · ${lesson.location}", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Text(lesson.lecturers, style = MaterialTheme.typography.bodySmall)
-            }
-        }
-    }
-}
-
-@Composable
-private fun LessonDetails(lesson: Lesson, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text(lesson.courseName) }, text = {
-        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
-            Text(lesson.course, color = MaterialTheme.colorScheme.primary, style = MaterialTheme.typography.labelLarge)
-            Text("${lesson.day.name.lowercase().replaceFirstChar { it.uppercase() }} · ${lesson.start}–${lesson.end}")
-            Text("Lecturer: ${lesson.lecturers}")
-            Text("Location: ${lesson.location}")
-        }
-    }, confirmButton = { TextButton(onClick = onDismiss) { Text("Close") } })
 }

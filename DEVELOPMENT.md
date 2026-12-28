@@ -1,8 +1,10 @@
 # Development handoff
 
+**Current: 0.3.0-rc1.** The personal APK is a release variant signed with the existing debug key. See [verification](docs/TESTING.md) and [open findings](docs/UI_AUDIT.md). `tools/icons.py` regenerates the original vector artwork; `tools/check_ui.py` checks resource and UI wiring. Neither is needed for an ordinary Gradle build.
+
 ## Current state
 
-Routined is a personal, local-first Android app. Version 0.1.0 is a **development release**, not a production-verified release. The app, four widget providers and reminder scheduling build successfully. Actual notification delivery, reboot recovery, long-term widget transitions, diverse Android versions and provider behavior have not all been verified. See TODO.md before picking up work.
+Routined is personal and local-first. On 0.2.0-dev the user confirmed a real reminder worked, without measuring its exact arrival time. That confirmation is separate from the isolated device tests.
 
 ## Start here
 
@@ -17,7 +19,7 @@ The first installable release was signed separately with the existing Android **
 
 - `app/src/main/java/app/routined/RoutineParser.kt`: CommonMark/GFM table parser, v1 validation and domain objects. Faculty initials are retained separately from displayed names.
 - `ScheduleTimeline.kt`: pure time-zone-aware current/next/today calculation. `ReminderPlanner.kt`: pure generation of upcoming reminder times.
-- `MainActivity.kt`: document picker, persistable access, serialized source reads, atomic last-valid snapshot, preference handling and sync state.
+- `MainActivity.kt`: document picker, persistable access, serialized source reads, atomic last-valid snapshot, preference handling and sync state. `SyncRequestGate.kt` prevents an obsolete request from committing after a newer one begins.
 - `ScheduleViews.kt` and `Theme.kt`: Compose screens, navigation, course/faculty and class details, source/reminder settings, light/dark/accent themes.
 - `RoutineWidget.kt` and `WidgetPresenter.kt`: four Glance providers, shared rendering, theme and display summaries. Static widget-picker preview assets are in the drawable resources; their sample content is fictional.
 - `RoutineAlarms.kt`: AlarmManager reconciliation, notification delivery, widget-boundary updates and relevant system-broadcast handling.
@@ -31,7 +33,7 @@ The snapshot is currently the raw validated Markdown, not a Room database. Appea
 
 ## Scheduling and permissions
 
-Reminders default to 10 minutes before a class and offer several lead times. Android notification permission and precise-alarm access are separate; the Settings screen exposes controls for both. User-requested automatic permission onboarding is still to be designed. Without precise-alarm access, alarms use an inexact fallback and may be late. A notification that arrives after the class start is discarded. Alarms are reconciled after source/settings changes and on relevant broadcasts, but reboot, process death, permission changes, OEM battery restrictions, DST edge cases and real-world delivery timing need further tests.
+Reminders default to 10 minutes before a class and offer several lead times. Android notification permission and precise-alarm access are separate. When a valid routine exists and reminders are enabled, a one-time in-app explanation appears if either access is missing; it links to the relevant permission prompt or settings and can be dismissed. Settings retains manual controls. Notification status also checks whether the class-reminders channel is blocked. Without precise-alarm access, alarms use an inexact fallback and may be late. A notification that arrives after the class start is discarded. Alarms are reconciled after source/settings changes and on relevant broadcasts. An isolated phone test delivered one synthetic exact reminder; reboot, inexact fallback, permission transitions, OEM battery restrictions and sustained reliability need further tests.
 
 Widget refresh is requested on source/theme changes and around the next known class boundary, with a launcher periodic fallback. OS scheduling and launcher behavior can delay it. Glance update calls do not restart an already-active composition: the widget also observes an in-process revision signal so source/theme changes propagate during active sessions. A new process loads the current snapshot and preferences. Check both cases when modifying updates.
 
@@ -42,7 +44,17 @@ Widget refresh is requested on source/theme changes and around the next known cl
 - Studio: 3×2, large course code and lecturer initials.
 - Compact: 2×2, concise course, time and initials.
 
-The same Glance layout code renders each live widget. Picker PNGs are static fictional examples rendered from those same layouts on an Android device and have rounded alpha masks. They use a fixed dark sample palette; they cannot follow a user's live theme or real data. Launchers may size or crop previews differently. If layouts change, regenerate all previews from `WidgetLayout` using a fictional `WidgetSummary`, then visually compare each preview and live widget at its intended grid size. Automating this regeneration is still on TODO.md.
+The same Glance layout code renders each live widget. Picker PNGs are static fictional examples rendered from those same layouts on an Android device and have rounded alpha masks. They use a fixed dark sample palette; they cannot follow a user's live theme or real data. Launchers may size or crop previews differently. If layouts change, regenerate all previews from `WidgetLayout` using a fictional `WidgetSummary`, then visually compare each preview and live widget at its intended grid size. `WidgetRenderingDeviceTest` writes strip.png, standard.png, funky.png and compact.png to the isolated app’s files directory. Before uninstalling that test package, use `adb exec-out run-as app.routined.integration cat files/strip.png > app/src/main/res/drawable-nodpi/widget_preview_strip.png` for Strip and substitute the other names for each design. Check the PNGs before rebuilding.
+
+## Reproducible physical-device tests
+
+With one authorized phone connected, run:
+
+```sh
+./gradlew -PisolatedDeviceTest=true :app:connectedDebugAndroidTest
+```
+
+This installs and removes a **separate** `app.routined.integration` test app. Do not run it if that application ID contains data you want to keep: the test writes and deletes its own private fixture and preferences. It does not use the personal app's routine. It grants notification/exact-alarm access to the test package, creates a silent test channel, waits for a synthetic 10-minute-lead reminder, checks the rebuild and disable flow, and renders all four Glance layouts from fictional data. It may take around two minutes. Glance rendering does not prove that a particular launcher refreshes widgets at class boundaries. Check the Android test report for failures; preserve the distinction between this isolated debug test and the signed release build.
 
 ## Verification and privacy checklist
 

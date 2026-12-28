@@ -1,55 +1,37 @@
-# Development plan
+# Routined — development plan from RC1 to personal 1.0
 
-## Constraints
+**Starting point:** 0.3.0-rc1 is installed for personal testing. The question for 1.0 is whether the right class, room and reminder remain available through edits, Android lifecycle changes and upgrades. A successful APK build alone does not answer it.
 
-- Personal Android application; no distribution, backend, Android Studio or emulator required.
-- Physical phone is the primary integration-test device.
-- The earlier project-local tool isolation requirement has been revoked. Reuse the system JDK and ADB and the SDK/Gradle installed under the user's home directory on the root filesystem; keep project files and build outputs in the project directory.
-- Use Markdown as source of truth. Room is only a regenerable last-valid cache.
+**Historical reference only.** The phase IDs and release criteria below belong to the old production plan. For personal use, follow the short [everyday improvements list](TODO.md) instead. See [UI audit](docs/UI_AUDIT.md), [testing](docs/TESTING.md) and [development](DEVELOPMENT.md) for details.
 
-## 1. Specify data and behavior
+## Scope and constraints
 
-- The v1 schema uses one row per complete class session, explicit dates and timezone; see FORMAT.md and DESIGN.md. The older grid is not automatically imported.
-- Preserve `+` and `/` as literal lecturer separators and require explicit unknown faculty. End dates are optional and inclusive.
-- Holidays, cancellations and one-off changes are deferred and must not be implied by weekly recurrence.
-- Produce sample/fixture data without publishing personal phone numbers by default.
+- Personal, local-first Android app. No publication, account, backend, emulator or Android Studio required. Use the physical phone for integration and launcher checks.
+- Reuse the system JDK, Android SDK, Gradle caches and ADB. Use the Gradle wrapper. Keep source, design resources and build outputs in the project; keep local configuration, secrets, personal documents and private screenshots out of Git.
+- [Markdown v1](FORMAT.md) remains authoritative. Every row is a complete session, not a time slot to merge. The atomic last-valid snapshot is the current cache, not a second source of truth. Room/DataStore is a decision in 2E, not an existing dependency or a prerequisite for release.
+- Keep the default ten-minute lead, shared theme, all four widget sizes, and the distinction between a scheduled alarm and an observed notification. File changes take effect after successful sync. Do not promise continuous provider monitoring or precise inexact alarms.
 
-**Acceptance:** representative sample parses, ambiguous or invalid input reports actionable errors, and each lab is represented by one explicit session row.
+## Sequence and handoffs
 
-## 2. Prepare command-line tooling
+| Phase | Work and dependencies | Evidence required to move on |
+|---|---|---|
+| 0 · Baseline | Retain the working RC1 and its historical tests. | Installed version and known gaps recorded. Do not count old results as final acceptance. |
+| 1 · Safe test setup | Start with 1A–1B. Capture startup before optimization. Decide the signing path before planning any upgrade. | Reproducible build, isolated fixtures, triaged warnings, benchmark baseline and documented update strategy. |
+| 2 · Schedule and source | Fix parsing, recurrence, file switching and recovery before relying on any downstream display. Decide whether storage changes are justified. | A bad or obsolete read cannot replace valid data. All consumers agree on the same fixture after restart, including edge dates and labs. |
+| 3 · Reminders | Use the verified occurrences from Phase 2. Begin long-running phone tests early. | Delivery, cancellation, permission recovery and rescheduling are observed. Document delayed or unavailable modes and user actions. |
+| 4 · Interface and widgets | Navigation, text and contrast work can run alongside Phase 3. Validate live widgets only after the source and scheduling paths are stable. | Each layout is checked in the launcher, timing and date are unambiguous, and core actions remain usable with large text and assistive navigation. |
+| 5 · Qualification | Combine Phases 2–4 on a release-like build and compare with 1D. | Repeatable benchmark results, full-cycle observations and an end-to-end pass covering recovery, permissions, reminders, widgets and persisted settings. |
+| 6 · Personal 1.0 | Freeze only after qualification. Sign and test the actual artifact, then make the release decision. | Verified APK, safe upgrade or agreed migration, recovery instructions, privacy review, release notes and explicit go/no-go. Nothing is published. |
+| 7 · Optional enhancements | Prioritize exceptions, break information and exact-class links before personalization and optional integrations. | Each addition has its own fixtures, compatibility checks and rerun of affected release gates. No change silently rewrites a v1 source. |
 
-- Android command-line tools, SDK platform 36, build-tools 36.0.0 and Gradle 8.13 are installed under the user's home directory. Reuse system JDK 21 and ADB; choose compatible plugin versions when creating the project.
-- Use a Gradle wrapper for the project and configure the SDK location. Tool and dependency caches may reside on the root partition. Keep the project and its build outputs in the project directory.
-- No emulator images or Android Studio. Verify the phone remains authorized and test NTFS compatibility.
+## Release criteria
 
-**Acceptance:** a minimal debug APK builds from the command line, installs on the phone and launches.
+1. **Correctness and recovery:** no known data loss, incorrect active class, stale reminder after a confirmed change, or duplicate alert. Invalid input leaves a clearly identified usable snapshot. A user can recover without clearing app data.
+2. **Device behavior:** verify exact and fallback behavior, reboot and permission transitions on the target phone. Record OS restrictions rather than treating them as app guarantees. Compare all four live widgets with their layouts and test class boundaries, themes and accessibility.
+3. **Responsiveness:** proposed gate is p95 below 500 ms to usable cached content for both cold and warm groups under the conditions in 5A. A slow external refresh must not block cached content. An unmeasured target is not a pass.
+4. **Build and privacy:** no failing required tests or lint errors; explain remaining warnings. Verify the final signed artifact, upgrade path and key recovery. No private data, machine paths or signing material in the repository.
+5. **Sign-off:** log each gate as pass, fail or blocked with the build and evidence. If core checks fail or are blocked, remain on an RC. A missing optional provider or secondary device limits the compatibility claim; document it explicitly. Keep optional features out of the release gate.
 
-## 3. Implement source and domain
+## Working agreement
 
-- Select a document via Android's document picker and retain read permission where offered. Parse and validate away from the UI thread.
-- Normalize classes, courses, faculty and settings; atomically replace cached data only after successful validation. Preserve the last valid schedule on parse/permission failure.
-- Refresh on selection, app launch/resume and manual request. Investigate provider-dependent background detection without guaranteeing immediate updates; show source, last successful sync and errors.
-- Compute current/next and today/week views with explicit time-zone and term boundaries.
-
-**Acceptance:** parser/domain tests cover sample data, invalid references, empty days, lab merging, day/term transitions and time zones; source edits propagate after a successful refresh and errors do not destroy cached data.
-
-## 4. Build the app UI
-
-- Implement Today, Routine, Courses/Faculty and Settings, with class details, accessible text and empty/error states.
-- Apply system/light/dark modes and selected accent consistently. Provide file, sync, time and reminder controls.
-
-**Acceptance:** on the physical phone, views agree with the source and cache, respond to file edits, and remain usable with large text and dark mode.
-
-## 5. Notifications and widgets
-
-- Default to a single notification 10 minutes before each merged class; allow lead time and notifications to be disabled. Handle notification and exact-alarm access, app restart, reboot, timezone/time changes, file refresh and stale alarms.
-- Show accurate permission state and explain any inexact fallback. Provide small/expanded widgets, shared theme and class-boundary refreshes; handle launcher and OS scheduling delays.
-
-**Acceptance:** on the physical phone, verify timing, content, tap actions, changing source and reminders, reboot recovery, denied permissions and widget transitions. Record measured timing and limitations rather than promising strict real-time behavior.
-
-## 6. Performance and polish
-
-- Define startup metric as time to usable cached dashboard, hardware/build state, cold versus warm launch and sample count. Benchmark release-like builds on the phone; optimize and consider baseline profiles.
-- Test scrolling, accessibility, recovery from inaccessible source and offline operation. Document limits, setup and backup.
-
-**Acceptance:** target <0.5 s to usable cached dashboard on the chosen device and measured conditions; record results and failures honestly. No universal speed guarantee.
+For each task, reproduce the issue with fictional data, add the smallest relevant test, implement, then verify on the appropriate surface. Record the task ID, build, environment, expected and observed behavior, and residual risk in [the test log](docs/TESTING.md). Reopen a task when its acceptance check regresses. Do not clear personal data, reboot the phone, change its clock, move widgets or change signing identity without approval.

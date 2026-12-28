@@ -70,6 +70,40 @@ class ScheduleTimelineTest {
         assertEquals(second, result.next?.lesson)
     }
 
+    @Test fun `between classes displayed schedule stays on today`() {
+        val later = lesson.copy(start = LocalTime.of(13, 0), end = LocalTime.of(14, 0), course = "C2")
+        val now = ZonedDateTime.of(2027, 1, 3, 11, 0, 0, 0, zone).toInstant()
+        val result = ScheduleTimeline.at(schedule.copy(classes = listOf(lesson, later)), now)
+        assertFalse(result.showingTomorrow)
+        assertEquals(LocalDate.parse("2027-01-03"), result.displayDate)
+        assertEquals(2, result.displayClasses.size)
+    }
+
+    @Test fun `after the last class tomorrow remains empty if no class is scheduled`() {
+        val now = ZonedDateTime.of(2027, 1, 3, 11, 0, 0, 0, zone).toInstant()
+        val result = ScheduleTimeline.at(schedule, now)
+        assertTrue(result.showingTomorrow)
+        assertTrue(result.displayClasses.isEmpty())
+        assertEquals(LocalDate.parse("2027-01-04"), result.displayDate)
+    }
+
+    @Test fun `a day with no classes remains today`() {
+        val now = ZonedDateTime.of(2027, 1, 4, 11, 0, 0, 0, zone).toInstant()
+        val result = ScheduleTimeline.at(schedule, now)
+        assertFalse(result.showingTomorrow)
+        assertEquals(LocalDate.parse("2027-01-04"), result.displayDate)
+        assertTrue(result.displayClasses.isEmpty())
+    }
+
+    @Test fun `after the last class today the displayed schedule advances to tomorrow`() {
+        val monday = lesson.copy(day = DayOfWeek.MONDAY, course = "C2")
+        val now = ZonedDateTime.of(2027, 1, 3, 11, 0, 0, 0, zone).toInstant()
+        val result = ScheduleTimeline.at(schedule.copy(classes = listOf(lesson, monday)), now)
+        assertTrue(result.showingTomorrow)
+        assertEquals(LocalDate.parse("2027-01-04"), result.displayDate)
+        assertEquals(listOf(monday), result.displayClasses.map { it.lesson })
+    }
+
     @Test fun `class is current at its start in schedule timezone`() {
         val now = ZonedDateTime.of(2027, 1, 3, 10, 0, 0, 0, zone).toInstant()
         val result = ScheduleTimeline.at(schedule, now)
