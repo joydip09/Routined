@@ -9,12 +9,12 @@
 
 ## 1. Specify data and behavior
 
-- Document a versioned Markdown schema with explicit 24-hour start/end times, timezone, start/end dates, courses, faculty, location and weekly classes. Define identifiers, required fields and error reporting.
-- Decide semantics for multiple lecturer separators (`+` versus `/`), unknown faculty, repeated periods, overlaps and term dates. Do not guess ambiguous data in the provided routine.
-- Decide exception support: holidays, cancellations and one-off changes; until implemented, communicate that recurring classes do not know about holidays.
+- The v1 schema uses one row per complete class session, explicit dates and timezone; see FORMAT.md and DESIGN.md. The older grid is not automatically imported.
+- Preserve `+` and `/` as literal lecturer separators and require explicit unknown faculty. End dates are optional and inclusive.
+- Holidays, cancellations and one-off changes are deferred and must not be implied by weekly recurrence.
 - Produce sample/fixture data without publishing personal phone numbers by default.
 
-**Acceptance:** representative sample parses, ambiguous input reports actionable errors, and consecutive lab periods become one event only when the merge is unambiguous.
+**Acceptance:** representative sample parses, ambiguous or invalid input reports actionable errors, and each lab is represented by one explicit session row.
 
 ## 2. Prepare command-line tooling
 

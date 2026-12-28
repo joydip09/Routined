@@ -1,8 +1,8 @@
 # Routined
 
-A planned, personal, local-first Android routine app. A user-selected Markdown file is the source of truth for courses, faculty and recurring classes. Editing the file should update the app after synchronization, without requiring an account or server.
+Routined is an Android routine app under development. A user-selected Markdown file is the source of truth for courses, faculty and recurring classes. Editing the file should update the app after synchronization, without requiring an account or server.
 
-> **Status:** App planning only; no app or project build scripts exist yet. Android command-line tools and Gradle are installed on the system for future development.
+> **Status:** Initial development slice. A v1 Markdown file can be selected, validated, cached and displayed as a weekly list. Reminders, widgets, Today dashboard and settings are not implemented yet.
 
 ## Intended features
 
@@ -13,7 +13,7 @@ A planned, personal, local-first Android routine app. A user-selected Markdown f
 - Settings for selecting the Markdown file, synchronization, reminders, display and theme.
 - Last-valid cached schedule and useful errors if the source cannot be read or validated.
 
-The Markdown format will be specified and versioned before implementation. The supplied routine is the reference for an importer, but the app will not promise to understand arbitrary Markdown. Consecutive identical lab periods should become one class when unambiguous; distinctions such as `+` and `/` in lecturer names must be preserved until their meaning is established.
+The versioned Markdown format and a fictional example are in [FORMAT.md](FORMAT.md). Each row is one complete session; the older grid format is not imported automatically.
 
 **Privacy:** Do not commit real routine files, contacts, credentials, signing keys or machine-specific configuration. The ignore rules cover common generated and sensitive files, but review the files and Git diff before every push; ignore rules cannot detect every private document or protect against force-adds.
 
@@ -31,8 +31,12 @@ Use a physical Android device for installation, UI, notification and widget test
 
 ## Documentation
 
+- [DESIGN.md](DESIGN.md): finalized baseline design decisions and current scope.
+- [FORMAT.md](FORMAT.md): versioned Markdown format and fictional example.
 - [PLAN.md](PLAN.md): development phases and acceptance criteria.
 - [ARCHITECTURE.md](ARCHITECTURE.md): design, data flow and tool locations.
 - [TODO.md](TODO.md): actionable work, including unresolved decisions.
 
-The app project and build scripts have not yet been created.
+## Build
+
+With a compatible Android SDK and JDK installed, run `./gradlew :app:testDebugUnitTest :app:assembleDebug`. Set the SDK location locally through the standard Android SDK configuration; do not commit machine-specific configuration. The debug APK is generated under the app module's build outputs.

@@ -29,10 +29,10 @@ A file provider may not signal changes reliably in the background. Refresh on do
 
 ## Schedule semantics to settle
 
-- Explicit 24-hour times, schedule timezone and term dates; dates and local class times must be interpreted together.
+- Explicit 24-hour times, schedule timezone and term dates are required; the term end is optional and inclusive.
 - Preserve different lecturer relations (`+`, `/`) and unresolved entries such as `X`; do not silently invent meanings.
-- Merge contiguous class periods only when course, location, lecturer relationship and other relevant fields match unambiguously. Gaps and different metadata require explicit handling.
-- Define overlapping classes, midnight boundaries, holiday/cancellation exceptions and daylight-saving transitions. Initial weekly recurrence must not imply holiday awareness.
+- v1 represents each entire class or lab as one row; it does not merge rows. An older grid must be converted explicitly.
+- Overnight or overlapping sessions are rejected. Holiday/cancellation exceptions are deferred; weekly recurrence does not imply holiday awareness.
 
 ## Command-line build environment
 

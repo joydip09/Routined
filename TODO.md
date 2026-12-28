@@ -2,10 +2,10 @@
 
 ## Decisions
 
-- [ ] Specify and version the Markdown format; decide which parts of the supplied routine are imported automatically.
-- [ ] Clarify `+` vs `/` lecturer semantics, unknown `X`, term end date, location overrides and holidays.
-- [ ] Choose minimum Android version and compatible SDK, AGP, Gradle, Kotlin and Java versions.
-- [ ] Define benchmark procedure and precise <0.5 s startup measurement conditions.
+- [x] Specify and version the Markdown format; use explicit sessions rather than automatic legacy-grid import.
+- [x] Preserve `+` and `/` as literal separators; require explicit unknown faculty and location; support optional inclusive term end; defer holidays.
+- [x] Select minimum API 26, compile/target API 36, AGP 8.11.1, Gradle 8.13, Kotlin 2.2.0 and Java bytecode 17.
+- [x] Define startup target as time to usable cached dashboard on a release-like build, reporting cold and warm samples separately; select sample count when benchmarking.
 
 ## Command-line setup
 
@@ -19,10 +19,11 @@
 
 ## App
 
-- [ ] Implement versioned schema, sample without sensitive contact details, parser and validation diagnostics.
-- [ ] Add parser tests for times, references, multiple lecturers, labs, overlaps and malformed documents.
-- [ ] Select document and retain read permission where supported; expose refresh and source status.
-- [ ] Implement atomic last-valid Room cache and DataStore preferences.
+- [x] Define v1 schema, fictional sample and baseline parser with validation diagnostics.
+- [ ] Expand parser tests for time zones, malformed documents and additional edge cases.
+- [x] Select document, retain read permission and expose manual refresh and source status; tested using a local Downloads provider.
+- [ ] Verify synchronization with additional document providers, especially cloud-backed files.
+- [ ] Replace the initial atomic raw Markdown cache with a normalized Room cache and DataStore preferences.
 - [ ] Implement time-zone-aware recurrence and current/next-class logic, with tests.
 - [ ] Implement Today dashboard, routine, courses, faculty, class details and settings.
 - [ ] Implement light/dark/system themes, accents and accessible states.
@@ -32,7 +33,8 @@
 
 ## Device verification
 
-- [ ] Verify external Markdown edits and manual/app-resume sync, including inaccessible or invalid file recovery.
+- [x] Verify local Downloads file edits, manual refresh, invalid-file recovery and cached data after restart; additional providers remain untested.
+- [ ] Verify app-resume sync and inaccessible file recovery across additional providers.
 - [ ] Test class timing, merged labs, term boundaries, timezone and schedule changes.
 - [ ] Test notification permission, exact-alarm permission/fallback, reboot and class reminders.
 - [ ] Test widget transitions, source changes, themes, launcher behavior and OS delays.
