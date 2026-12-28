@@ -15,7 +15,9 @@
 - [x] Build and verify a temporary Kotlin/Compose debug APK with the installed command-line toolchain.
 - [ ] Choose final app versions, generate the app project and Gradle wrapper, and configure the SDK location.
 - [ ] Test project filesystem compatibility with the final app build.
-- [ ] Build, install and launch the actual app on the connected physical device.
+- [x] Build and install the first debug-key-signed release APK on the connected phone.
+- [ ] Configure, securely back up and document a durable release signing key before relying on future upgrades.
+- [ ] Automate generating picker previews from the shared Glance layouts and fictional sample data.
 
 ## App
 
@@ -26,11 +28,12 @@
 - [ ] Replace the initial atomic raw Markdown cache with a normalized Room cache and DataStore preferences.
 - [x] Implement baseline time-zone-aware weekly recurrence and current/next-class logic, with unit tests.
 - [x] Add basic Today dashboard and weekly routine view.
-- [ ] Complete the Today dashboard, day/week navigation, courses, faculty, class details and settings.
-- [ ] Implement light/dark/system themes, accents and accessible states.
-- [ ] Implement configurable 10-minute reminders, permissions and alarm reconciliation.
-- [ ] Implement compact and expanded widgets with shared theme.
-- [ ] Add sync failure, stale cache, permission and no-class states.
+- [x] Add Today dashboard, daily navigation, searchable courses and faculty, class details and file settings.
+- [x] Add light/dark/system themes and accent selection shared with widgets; broader accessibility testing remains.
+- [x] Implement configurable reminders and alarm reconciliation; end-to-end delivery and reboot tests remain.
+- [x] Implement four widget layouts and picker previews; launcher resizing and boundary transitions remain to be tested.
+- [ ] Add an in-app permission onboarding popup for notification and exact-alarm access.
+- [ ] Expand sync failure, stale cache and permission UX.
 
 ## Device verification
 
@@ -41,3 +44,7 @@
 - [ ] Test widget transitions, source changes, themes, launcher behavior and OS delays.
 - [ ] Benchmark cold/warm startup on the physical phone and record results; test scrolling and large text.
 - [ ] Document observed limitations, setup and backup instructions.
+
+## Fix Issues
+
+- [ ] In Today page Today should turn into Tomorrow after a the last class ends and show tommorows schedule

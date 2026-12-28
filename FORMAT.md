@@ -39,4 +39,4 @@ Routined reads a UTF-8 Markdown file. Version 1 requires the four level-2 headin
 - A file with invalid tables, identifiers, dates, time zone or overlaps is rejected and the last valid cache is retained. Use escaped `\|` for literal pipe characters inside table cells.
 - The v1 weekly format does not yet express holidays, one-off changes, overnight sessions, or term exceptions. Do not assume a class is cancelled on a holiday. Automatic import of the older grid format is not implemented; convert it to the explicit v1 table.
 
-This is a format contract for the current parser. The app has a basic Today dashboard and weekly list; reminders, widget, automatic background synchronization and the remaining dashboard features are not implemented yet.
+This is a format contract for the current parser. The first development release includes a dashboard, weekly routine, settings, widgets and reminders; exact-alarm and notification permissions plus additional device verification are needed. Background file synchronization is not continuous.

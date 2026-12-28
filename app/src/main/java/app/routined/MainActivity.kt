@@ -1,7 +1,12 @@
 package app.routined
 
+import android.Manifest
+import android.app.AlarmManager
 import android.content.Intent
+import android.os.Build
+import android.provider.Settings
 import android.net.Uri
+import android.provider.OpenableColumns
 import android.os.Bundle
 import android.util.AtomicFile
 import androidx.activity.ComponentActivity
@@ -20,18 +25,35 @@ class MainActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private var schedule by mutableStateOf<Schedule?>(null)
     private var status by mutableStateOf("Choose a version 1 Markdown routine to get started.")
+    private var sourceName by mutableStateOf<String?>(null)
+    private var lastSync by mutableStateOf<String?>(null)
+    private var appearance by mutableStateOf(AppearanceSettings())
+    private var remindersEnabled by mutableStateOf(true)
+    private var reminderMinutes by mutableIntStateOf(10)
+    private var notificationAllowed by mutableStateOf(false)
+    private var exactAllowed by mutableStateOf(false)
+    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationAllowed = notificationsAllowed(this)
+        RoutineAlarmScheduler.requestRebuild(this)
+    }
     private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 getPreferences(MODE_PRIVATE).edit().putString("source", uri.toString()).apply()
+                sourceName = "Selected document"
                 refresh(uri)
             } catch (e: SecurityException) { status = "Unable to keep access to this file. Choose another document." }
         }
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
+        val prefs = getPreferences(MODE_PRIVATE)
+        appearance = AppearanceSettings(prefs.getString("appearance_mode", "System") ?: "System", prefs.getString("appearance_accent", "Ocean") ?: "Ocean")
+        remindersEnabled = prefs.getBoolean("reminders_enabled", true)
+        reminderMinutes = prefs.getInt("reminder_minutes", 10)
+        sourceName = prefs.getString("source_name", if (sourceUri() != null) "Selected document" else null)
+        lastSync = prefs.getLong("last_sync", 0).takeIf { it > 0 }?.let(::formatSyncTime)
         worker.execute {
             val file = AtomicFile(File(filesDir, "last-valid.md"))
             try {
@@ -41,35 +63,69 @@ class MainActivity : ComponentActivity() {
             } catch (_: Exception) { /* no cached routine yet */ }
         }
         setContent {
-            MaterialTheme {
-                Surface(modifier = Modifier.fillMaxSize()) {
-                    Column(Modifier.fillMaxSize().safeDrawingPadding().padding(20.dp)) {
-                        Text("Routined", style = MaterialTheme.typography.headlineLarge)
-                        Spacer(Modifier.height(8.dp))
-                        Text(status, style = MaterialTheme.typography.bodyMedium)
-                        Spacer(Modifier.height(12.dp))
-                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            Button(onClick = { picker.launch(arrayOf("text/markdown", "text/plain", "*/*")) }) { Text("Choose file") }
-                            OutlinedButton(onClick = { sourceUri()?.let(::refresh) ?: run { status = "Choose a file first." } }) { Text("Refresh") }
-                        }
-                        Spacer(Modifier.height(16.dp))
-                        val current = schedule
-                        if (current == null) {
-                            Text("No routine loaded. See the format guide for a sample.")
-                        } else {
-                            ScheduleContent(current)
-                        }
-                    }
+            RoutinedTheme(appearance) { dark ->
+                SideEffect {
+                    val controller = WindowCompat.getInsetsController(window, window.decorView)
+                    controller.isAppearanceLightStatusBars = !dark
+                    controller.isAppearanceLightNavigationBars = !dark
                 }
+                RoutinedApp(schedule = schedule, status = status, sourceName = sourceName, lastSync = lastSync,
+                    appearance = appearance, onAppearance = { updated ->
+                        appearance = updated
+                        getPreferences(MODE_PRIVATE).edit().putString("appearance_mode", updated.mode)
+                            .putString("appearance_accent", updated.accent).apply()
+                        refreshWidgets(applicationContext)
+                    }, reminderSettings = ReminderSettings(remindersEnabled, reminderMinutes, notificationAllowed, exactAllowed),
+                    onRemindersChanged = { enabled, minutes ->
+                        val newlyEnabled = enabled && !remindersEnabled
+                        remindersEnabled = enabled; reminderMinutes = minutes
+                        getPreferences(MODE_PRIVATE).edit().putBoolean("reminders_enabled", enabled).putInt("reminder_minutes", minutes).apply()
+                        RoutineAlarmScheduler.requestRebuild(this)
+                        if (newlyEnabled && Build.VERSION.SDK_INT >= 33 && !notificationAllowed) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                    }, onAllowNotifications = {
+                        if (Build.VERSION.SDK_INT >= 33) notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
+                        else openNotificationSettings()
+                    }, onNotificationSettings = ::openNotificationSettings,
+                    onExactAlarmSettings = ::openExactAlarmSettings,
+                    onChoose = { picker.launch(arrayOf("text/markdown", "text/plain", "*/*")) },
+                    onRefresh = { sourceUri()?.let(::refresh) ?: run { status = "Choose a file first." } })
             }
         }
     }
-    override fun onResume() { super.onResume(); sourceUri()?.let(::refresh) }
+    override fun onResume() {
+        super.onResume()
+        notificationAllowed = notificationsAllowed(this)
+        exactAllowed = canUseExactAlarms(this)
+        sourceUri()?.let(::refresh)
+        RoutineAlarmScheduler.requestRebuild(this)
+    }
+    private fun openNotificationSettings() {
+        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
+    }
+    private fun openExactAlarmSettings() {
+        if (Build.VERSION.SDK_INT >= 31) {
+            try { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
+            catch (_: android.content.ActivityNotFoundException) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
+        }
+    }
     override fun onDestroy() { worker.shutdown(); super.onDestroy() }
     private fun sourceUri(): Uri? = getPreferences(MODE_PRIVATE).getString("source", null)?.let(Uri::parse)
+    private fun formatSyncTime(time: Long): String = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(time))
+    private fun displayName(uri: Uri): String = try {
+        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
+            if (cursor.moveToFirst()) cursor.getString(0) else null
+        } ?: "Selected document"
+    } catch (_: Exception) { "Selected document" }
     private fun refresh(uri: Uri) {
         status = "Checking source…"
         worker.execute {
+            val name = displayName(uri)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed && sourceUri() == uri) {
+                    sourceName = name
+                    getPreferences(MODE_PRIVATE).edit().putString("source_name", name).apply()
+                }
+            }
             try {
                 val input = contentResolver.openInputStream(uri) ?: error("File unavailable")
                 val bytes = input.use { stream ->
@@ -88,9 +144,18 @@ class MainActivity : ComponentActivity() {
                 val file = AtomicFile(File(filesDir, "last-valid.md"))
                 val output = file.startWrite()
                 try { output.write(bytes); file.finishWrite(output) } catch (e: Exception) { file.failWrite(output); throw e }
-                runOnUiThread { if (!isFinishing && !isDestroyed) { schedule = parsed; status = "Source synced." } }
+                val syncedAt = System.currentTimeMillis()
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && sourceUri() == uri) {
+                        getPreferences(MODE_PRIVATE).edit().putLong("last_sync", syncedAt).putString("source_name", name).apply()
+                        schedule = parsed; sourceName = name; lastSync = formatSyncTime(syncedAt); status = "Source synced."
+                        refreshWidgets(applicationContext)
+                        RoutineAlarmScheduler.requestRebuild(applicationContext)
+                    }
+                }
             } catch (e: Exception) {
-                runOnUiThread { if (!isFinishing && !isDestroyed) status = "Sync failed: ${e.message ?: "cannot read document"}. Showing last valid routine, if available." }
+                val reason = if (e is SecurityException) "Access was lost; choose the file again" else e.message ?: "cannot read document"
+                runOnUiThread { if (!isFinishing && !isDestroyed && sourceUri() == uri) status = "Sync failed: $reason. Showing last valid routine, if available." }
             }
         }
     }

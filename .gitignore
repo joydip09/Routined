@@ -18,6 +18,9 @@ local.properties
 *.key
 *.properties.private
 
+# Private routine containing personal schedule and contacts
+/docs/Sample_Routine.md
+
 # IDE/editor and OS artifacts
 .idea/
 *.iml

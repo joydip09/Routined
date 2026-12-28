@@ -1,0 +1,22 @@
+package app.routined
+
+import java.time.Instant
+import java.time.format.DateTimeFormatter
+
+data class WidgetSummary(val label: String, val title: String, val subtitle: String, val detail: String,
+                         val courseCode: String = "", val lecturerInitials: String = "", val lecturerNames: String = "", val location: String = "", val time: String = "")
+object WidgetPresenter {
+    fun build(schedule: Schedule?, now: Instant): WidgetSummary {
+        if (schedule == null) return WidgetSummary("ROUTINED", "Choose a routine", "Open the app to get started", "")
+        val timeline = ScheduleTimeline.at(schedule, now)
+        val item = timeline.current ?: timeline.next
+            ?: return WidgetSummary("ROUTINED", "No upcoming classes", "Nothing else in this term", "")
+        val label = if (timeline.current != null) "IN PROGRESS" else "NEXT CLASS"
+        val date = item.start.format(DateTimeFormatter.ofPattern("EEE, d MMM"))
+        val time = "$date · ${item.start.toLocalTime()}–${item.end.toLocalTime()}"
+        return WidgetSummary(label, item.lesson.courseName, "${item.lesson.course} · $time",
+            "${item.lesson.lecturers} · ${item.lesson.location}", item.lesson.course,
+            item.lesson.lecturerIds.joinToString(" · ").ifEmpty { item.lesson.lecturers },
+            item.lesson.lecturers, item.lesson.location, time)
+    }
+}
