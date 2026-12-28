@@ -2,7 +2,7 @@
 
 Routined is an Android routine app under development. A user-selected Markdown file is the source of truth for courses, faculty and recurring classes. Editing the file should update the app after synchronization, without requiring an account or server.
 
-> **Status:** Initial development slice. A v1 Markdown file can be selected, validated, cached and displayed as a weekly list. Reminders, widgets, Today dashboard and settings are not implemented yet.
+> **Status:** Early development. A v1 Markdown file can be selected, validated and cached; Today shows current/next classes and a weekly routine view is available. Reminders, widgets and settings are not implemented yet.
 
 ## Intended features
 

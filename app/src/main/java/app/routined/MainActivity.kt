@@ -8,12 +8,11 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import java.io.File
 import java.util.concurrent.Executors
 
@@ -32,6 +31,7 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        WindowCompat.getInsetsController(window, window.decorView).isAppearanceLightStatusBars = true
         worker.execute {
             val file = AtomicFile(File(filesDir, "last-valid.md"))
             try {
@@ -57,21 +57,7 @@ class MainActivity : ComponentActivity() {
                         if (current == null) {
                             Text("No routine loaded. See the format guide for a sample.")
                         } else {
-                            Text("Weekly routine · ${current.timezone.id}", style = MaterialTheme.typography.titleMedium)
-                            Spacer(Modifier.height(8.dp))
-                            if (current.classes.isEmpty()) Text("No classes in this routine.")
-                            LazyColumn(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                                items(current.classes) { lesson ->
-                                    Card(modifier = Modifier.fillMaxWidth()) {
-                                        Column(Modifier.padding(14.dp)) {
-                                            Text("${lesson.day.name.lowercase().replaceFirstChar { it.uppercase() }} · ${lesson.start}–${lesson.end}", style = MaterialTheme.typography.labelLarge)
-                                            Text("${lesson.course} · ${lesson.courseName}", style = MaterialTheme.typography.titleMedium)
-                                            Text(lesson.lecturers)
-                                            Text(lesson.location)
-                                        }
-                                    }
-                                }
-                            }
+                            ScheduleContent(current)
                         }
                     }
                 }

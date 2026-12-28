@@ -32,6 +32,17 @@ class RoutineParserTest {
 | Sunday | 10:40 | 13:10 | MTE 2202 | AJ + PNR | LE-411 |
 """.trimIndent()
 
+    @Test fun `class retains lecturer identifiers for directory navigation`() {
+        assertEquals(listOf("AJ", "PNR"), RoutineParser.parse(valid).classes.single().lecturerIds)
+    }
+
+    @Test fun `directory retains courses and faculty even without classes`() {
+        val source = valid.replace("| Sunday | 10:40 | 13:10 | MTE 2202 | AJ + PNR | LE-411 |", "")
+        val schedule = RoutineParser.parse(source)
+        assertEquals("Control Systems Lab", schedule.courses["MTE 2202"])
+        assertEquals("Lecturer B", schedule.faculty["PNR"])
+    }
+
     @Test fun `valid routine resolves course and faculty`() {
         val schedule = RoutineParser.parse(valid)
         assertEquals("Control Systems Lab", schedule.classes.single().courseName)

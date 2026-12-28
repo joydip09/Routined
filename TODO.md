@@ -24,8 +24,9 @@
 - [x] Select document, retain read permission and expose manual refresh and source status; tested using a local Downloads provider.
 - [ ] Verify synchronization with additional document providers, especially cloud-backed files.
 - [ ] Replace the initial atomic raw Markdown cache with a normalized Room cache and DataStore preferences.
-- [ ] Implement time-zone-aware recurrence and current/next-class logic, with tests.
-- [ ] Implement Today dashboard, routine, courses, faculty, class details and settings.
+- [x] Implement baseline time-zone-aware weekly recurrence and current/next-class logic, with unit tests.
+- [x] Add basic Today dashboard and weekly routine view.
+- [ ] Complete the Today dashboard, day/week navigation, courses, faculty, class details and settings.
 - [ ] Implement light/dark/system themes, accents and accessible states.
 - [ ] Implement configurable 10-minute reminders, permissions and alarm reconciliation.
 - [ ] Implement compact and expanded widgets with shared theme.
@@ -35,7 +36,7 @@
 
 - [x] Verify local Downloads file edits, manual refresh, invalid-file recovery and cached data after restart; additional providers remain untested.
 - [ ] Verify app-resume sync and inaccessible file recovery across additional providers.
-- [ ] Test class timing, merged labs, term boundaries, timezone and schedule changes.
+- [ ] Test class timing, explicit lab sessions, term boundaries, timezone and schedule changes on the physical phone.
 - [ ] Test notification permission, exact-alarm permission/fallback, reboot and class reminders.
 - [ ] Test widget transitions, source changes, themes, launcher behavior and OS delays.
 - [ ] Benchmark cold/warm startup on the physical phone and record results; test scrolling and large text.

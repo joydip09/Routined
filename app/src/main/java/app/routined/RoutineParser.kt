@@ -16,8 +16,10 @@ import org.commonmark.node.Text
 import org.commonmark.parser.Parser
 
 data class Lesson(val day: DayOfWeek, val start: LocalTime, val end: LocalTime, val course: String,
-                  val courseName: String, val lecturers: String, val location: String)
-data class Schedule(val timezone: ZoneId, val start: LocalDate, val end: LocalDate?, val classes: List<Lesson>)
+                  val courseName: String, val lecturers: String, val location: String,
+                  val lecturerIds: List<String> = emptyList())
+data class Schedule(val timezone: ZoneId, val start: LocalDate, val end: LocalDate?, val classes: List<Lesson>,
+                    val courses: Map<String, String> = emptyMap(), val faculty: Map<String, String> = emptyMap())
 
 object RoutineParser {
     private fun children(node: Node): List<Node> = buildList { var n = node.firstChild; while (n != null) { add(n); n = n.next } }
@@ -67,11 +69,11 @@ object RoutineParser {
             val tokens = raw.split(Regex("(?=[+/])|(?<=[+/])")).map { it.trim() }.filter { it.isNotEmpty() }
             require(tokens.isNotEmpty() && tokens.size % 2 == 1 && tokens.withIndex().all { (i, token) -> if (i % 2 == 1) token == "+" || token == "/" else token !in listOf("+", "/") }) { "Invalid lecturer expression: $raw" }
             val lecturers = tokens.mapIndexed { i, token -> if (i % 2 == 1) token else faculty[token] ?: error("Unknown faculty: $token") }.joinToString(" ")
-            Lesson(day, classStart, classEnd, course, courseName, lecturers, row[5])
+            Lesson(day, classStart, classEnd, course, courseName, lecturers, row[5], tokens.filterIndexed { i, _ -> i % 2 == 0 })
         }
         classes.groupBy { it.day }.values.forEach { day ->
             day.sortedBy { it.start }.zipWithNext().forEach { (a, b) -> require(!b.start.isBefore(a.end)) { "Overlapping classes on ${a.day}" } }
         }
-        return Schedule(timezone, start, end, classes.sortedWith(compareBy({ it.day.value }, { it.start })))
+        return Schedule(timezone, start, end, classes.sortedWith(compareBy({ it.day.value }, { it.start })), courses, faculty)
     }
 }

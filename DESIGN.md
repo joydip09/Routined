@@ -14,10 +14,14 @@ Minimum API 26, compile/target API 36, Kotlin 2.2.0, Gradle 8.13, Android Gradle
 
 Use Compose and Material 3 for UI, Room for the durable normalized cache and DataStore for settings in the completed app, CommonMark with GFM tables for parsing, and Glance for widgets. The first development slice uses an atomically stored raw last-valid snapshot instead of Room; this is temporary. Reminders should use AlarmManager, default 10 minutes before each complete class session, with notification/exact-alarm permission states and rescheduling on relevant changes. Widgets share the persisted theme and show current/next class, but their refresh timing is subject to Android scheduling.
 
+## Recurrence and daylight saving
+
+Class occurrences are calculated in the schedule's IANA time zone, within the inclusive term dates. A class is current from its start instant up to, but not including, its end; the next class is the earliest later start. Java's zone rules shift nonexistent local times forward through a daylight-saving gap and choose the earlier offset when a local time is repeated. An occurrence whose resulting end is not later than its start is skipped; the next-class search checks up to 14 days from today or the term start, whichever is later. More complete handling and user-facing warnings for exceptional DST transitions remain future work. Holidays and other exceptions are not yet represented.
+
 ## Performance and verification
 
 Target under 0.5 seconds to a usable cached dashboard, not completion of a network-backed document refresh. Measure on the physical phone with a release-like build; report cold and warm measurements separately with device, sample count and percentiles. This is a target, not a guaranteed value. Test reminders, widget and file providers on the physical device and document actual OS limitations.
 
 ## Explicitly not done in the initial slice
 
-The app currently only opens a v1 document, validates it, keeps a last-valid snapshot and renders the weekly list. Today calculations, reminders, widgets, theme settings, faculty/course screens, Room/DataStore migration, automatic legacy-grid import and performance measurement remain future work. File checks happen on resume or manual refresh, not continuously.
+The app currently opens a v1 document, validates it, keeps a last-valid snapshot, and displays a basic Today dashboard and weekly list. The Today view recalculates while open at 10-second intervals, so transitions may appear up to approximately 10 seconds late. Reminders, widgets, theme settings, faculty/course screens, Room/DataStore migration, automatic legacy-grid import and performance measurement remain future work. File checks happen on resume or manual refresh, not continuously.
