@@ -1,0 +1,28 @@
+# Isolated project-local tools, preferences, caches and temporary files
+/.tools/
+/.state/
+/.tmp/
+/.gradle/
+**/build/
+
+# Machine-specific configuration, secrets, and signing keys
+local.properties
+.env
+.env.*
+!.env.example
+*.jks
+*.keystore
+*.p12
+*.pfx
+*.pem
+*.key
+*.properties.private
+
+# IDE/editor and OS artifacts
+.idea/
+*.iml
+.vscode/
+.DS_Store
+Thumbs.db
+
+# Keep Gradle wrapper scripts, gradle-wrapper.jar and wrapper properties tracked.
