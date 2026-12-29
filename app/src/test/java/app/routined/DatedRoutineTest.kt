@@ -1,0 +1,79 @@
+package app.routined
+
+import java.time.*
+import org.junit.Assert.*
+import org.junit.Test
+
+class DatedRoutineTest {
+    private val base = """
+## Settings
+| Key | Value |
+| --- | --- |
+| version | 1 |
+| timezone | UTC |
+| start | 2027-01-03 |
+
+## Courses
+| Code | Name |
+| --- | --- |
+| A | Analysis |
+| B | Biology |
+
+## Faculty
+| Initial | Name |
+| --- | --- |
+| AA | Alex |
+
+## Classes
+| Day | Start | End | Course | Lecturers | Location |
+| --- | --- | --- | --- | --- | --- |
+| Sunday | 08:00 | 09:00 | A | AA | One |
+| Sunday | 10:00 | 11:00 | B | AA | Two |
+""".trimIndent()
+    private val header = "\n\n## Changes\n| Date | Action | Start | End | Course | Lecturers | Location |\n| --- | --- | --- | --- | --- | --- | --- |\n"
+    private val cancel = "| 2027-01-03 | cancel | 08:00 | | A | | |"
+    private val move = "| 2027-01-03 | room | 10:00 | | B | | West |"
+    private val add = "| 2027-01-03 | makeup | 09:00 | 10:00 | A | AA | Lab |"
+    private fun parse(vararg rows:String) = RoutineParser.parse(base+header+rows.joinToString("\n"))
+    private val now = Instant.parse("2027-01-03T06:00:00Z")
+    @Test fun `details widget shows the next room only while a class is running`() {
+        val s=parse(move)
+        val current=WidgetPresenter.build(s,now.plusSeconds(7500))
+        assertEquals("Next · 10:00 · B · West",current.nextLine)
+        assertEquals("One",current.target!!.resolve(s)!!.lesson.location)
+        assertEquals("West",current.nextTarget!!.resolve(s)!!.lesson.location)
+        assertNull(current.target.resolve(parse(cancel)))
+        assertTrue(WidgetPresenter.build(s,now).nextLine.isEmpty())
+        assertTrue(WidgetPresenter.build(s,now.plusSeconds(11000)).nextLine.isEmpty())
+    }
+    @Test fun `holiday removes weekly classes but not an explicit makeup`() {
+        val s=RoutineParser.parse(base.replace("| version | 1 |","| version | 1 |\n| holidays | Sunday, Saturday |")+header+add)
+        assertEquals(listOf("Lab"),ScheduleTimeline.at(s,now).today.map { it.lesson.location })
+    }
+    @Test fun `one schedule drives reminders dashboard and widgets without changing next week`() {
+        val s=parse(cancel,move,add)
+        assertEquals(listOf("Lab","West"), ScheduleTimeline.at(s,now).today.map { it.lesson.location })
+        assertEquals("Lab", WidgetPresenter.build(s,now).location)
+        val alerts=ReminderPlanner.plan(s,now,10)
+        assertEquals(Instant.parse("2027-01-03T08:50:00Z"), alerts.first().fireAt)
+        assertEquals(listOf("Lab","West","One","Two"), alerts.take(4).map { it.lesson.location })
+        assertEquals("West",WidgetPresenter.build(s,Instant.parse("2027-01-03T10:00:00Z")).location)
+    }
+    @Test fun `line refers to source including blanks`() {
+        val bad=base.replace("08:00","8:00")
+        val e=assertThrows(IllegalArgumentException::class.java){ RoutineParser.parse(bad) }
+        assertTrue(e.message.orEmpty(),e.message!!.contains("Line ${bad.lines().indexOfFirst { "8:00" in it }+1}:"))
+    }
+    @Test fun `bad changes rejected with a line`() {
+        for (bad in listOf(move.replace("B |","A |"),add.replace("09:00","08:30"),cancel.replace("cancel","mistake"),cancel.replace("2027","2026"),move.replace("West",""),cancel+"\n"+cancel)) {
+            val ex=assertThrows(IllegalArgumentException::class.java){parse(bad)}
+            assertTrue(ex.message.orEmpty(),ex.message!!.startsWith("Line "))
+        }
+    }
+    @Test fun `cancelling whole weeks does not hide later classes`() {
+        val rows=listOf("03","10","17").flatMap { d -> listOf(cancel,cancel.replace("08:00","10:00").replace(" A "," B ")).map { it.replace("01-03","01-$d") } }
+        val s=parse(*rows.toTypedArray())
+        assertEquals(LocalDate.parse("2027-01-24"),ScheduleTimeline.at(s,now).next!!.start.toLocalDate())
+        assertEquals(Instant.parse("2027-01-24T07:50:00Z"),ReminderPlanner.plan(s,now,10).first().fireAt)
+    }
+}

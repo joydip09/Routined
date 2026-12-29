@@ -22,6 +22,12 @@ import java.io.File
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
+    private var pendingTarget by mutableStateOf<ClassTarget?>(null)
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        pendingTarget = intent.classTarget()
+    }
     private val worker = Executors.newSingleThreadExecutor()
     private val syncGate = SyncRequestGate()
     private var schedule by mutableStateOf<Schedule?>(null)
@@ -44,7 +50,7 @@ class MainActivity : ComponentActivity() {
             try {
                 contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
                 syncGate.invalidate()
-                getPreferences(MODE_PRIVATE).edit().putString("source", uri.toString()).apply()
+                getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putString("source", uri.toString()).apply()
                 sourceName = "Selected document"
                 refresh(uri)
             } catch (e: SecurityException) { status = "Unable to keep access to this file. Choose another document." }
@@ -52,7 +58,8 @@ class MainActivity : ComponentActivity() {
     }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val prefs = getPreferences(MODE_PRIVATE)
+        if (savedInstanceState == null) pendingTarget = intent.classTarget()
+        val prefs = getSharedPreferences("MainActivity", MODE_PRIVATE)
         appearance = AppearanceSettings(prefs.getString("appearance_mode", "System") ?: "System", prefs.getString("appearance_accent", "System") ?: "System")
         remindersEnabled = prefs.getBoolean("reminders_enabled", true)
         reminderMinutes = prefs.getInt("reminder_minutes", 10)
@@ -79,16 +86,17 @@ class MainActivity : ComponentActivity() {
                     controller.isAppearanceLightNavigationBars = !dark
                 }
                 RoutinedApp(schedule = schedule, status = status, sourceName = sourceName, lastSync = lastSync,
+                    target = pendingTarget, consumeTarget = { pendingTarget = null },
                     appearance = appearance, onAppearance = { updated ->
                         appearance = updated
-                        getPreferences(MODE_PRIVATE).edit().putString("appearance_mode", updated.mode)
+                        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putString("appearance_mode", updated.mode)
                             .putString("appearance_accent", updated.accent).apply()
                         refreshWidgets(applicationContext)
                     }, reminderSettings = ReminderSettings(remindersEnabled, reminderMinutes, notificationAllowed, exactAllowed),
                     onRemindersChanged = { enabled, minutes ->
                         val newlyEnabled = enabled && !remindersEnabled
                         remindersEnabled = enabled; reminderMinutes = minutes
-                        getPreferences(MODE_PRIVATE).edit().putBoolean("reminders_enabled", enabled).putInt("reminder_minutes", minutes).apply()
+                        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("reminders_enabled", enabled).putInt("reminder_minutes", minutes).apply()
                         RoutineAlarmScheduler.requestRebuild(this)
                         if (newlyEnabled) maybeShowPermissionOnboarding()
                     }, onAllowNotifications = ::requestNotificationPermission, onNotificationSettings = ::openNotificationSettings,
@@ -118,14 +126,14 @@ class MainActivity : ComponentActivity() {
             dismissPermissionOnboarding()
             return
         }
-        val seen = getPreferences(MODE_PRIVATE).getBoolean("permission_onboarding_seen", false)
+        val seen = getSharedPreferences("MainActivity", MODE_PRIVATE).getBoolean("permission_onboarding_seen", false)
         if (PermissionOnboardingPolicy.shouldShow(sourceUri() != null && schedule != null, remindersEnabled, seen, notificationAllowed, exactAllowed)) {
             showPermissionOnboarding = true
         }
     }
     private fun dismissPermissionOnboarding() {
         showPermissionOnboarding = false
-        getPreferences(MODE_PRIVATE).edit().putBoolean("permission_onboarding_seen", true).apply()
+        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("permission_onboarding_seen", true).apply()
     }
     private fun requestNotificationPermission() {
         if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -142,7 +150,7 @@ class MainActivity : ComponentActivity() {
         }
     }
     override fun onDestroy() { syncGate.invalidate(); worker.shutdown(); super.onDestroy() }
-    private fun sourceUri(): Uri? = getPreferences(MODE_PRIVATE).getString("source", null)?.let(Uri::parse)
+    private fun sourceUri(): Uri? = getSharedPreferences("MainActivity", MODE_PRIVATE).getString("source", null)?.let(Uri::parse)
     private fun formatSyncTime(time: Long): String = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(time))
     private fun displayName(uri: Uri): String = try {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
@@ -158,7 +166,7 @@ class MainActivity : ComponentActivity() {
             runOnUiThread {
                 if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) {
                     sourceName = name
-                    getPreferences(MODE_PRIVATE).edit().putString("source_name", name).apply()
+                    getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putString("source_name", name).apply()
                 }
             }
             try {
@@ -184,21 +192,23 @@ class MainActivity : ComponentActivity() {
                 if (!committed) return@execute
                 val syncedAt = System.currentTimeMillis()
                 runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        getPreferences(MODE_PRIVATE).edit().putLong("last_sync", syncedAt).apply()
+                    if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) {
+                        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putLong("last_sync", syncedAt).putString("valid_name", name).apply()
                         schedule = parsed; lastSync = formatSyncTime(syncedAt)
                         maybeShowPermissionOnboarding()
-                        if (syncGate.isCurrent(token) && sourceUri() == uri) {
-                            getPreferences(MODE_PRIVATE).edit().putString("source_name", name).apply()
-                            sourceName = name; status = "Source synced."
-                        }
+                        sourceName = name; status = "Source synced."
                         refreshWidgets(applicationContext)
                         RoutineAlarmScheduler.requestRebuild(applicationContext)
                     }
                 }
             } catch (e: Exception) {
                 val reason = if (e is SecurityException) "Access was lost; choose the file again" else e.message ?: "cannot read document"
-                runOnUiThread { if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) status = "Sync failed: $reason. Showing last valid routine, if available." }
+                runOnUiThread {
+                    if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) {
+                        val previous = getSharedPreferences("MainActivity", MODE_PRIVATE).getString("valid_name",null) ?: "the last valid routine"
+                        status = "Sync failed: $reason" + if (schedule != null) "\nStill showing $previous." else ""
+                    }
+                }
             }
         }
     }

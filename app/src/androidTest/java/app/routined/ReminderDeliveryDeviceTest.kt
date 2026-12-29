@@ -64,6 +64,10 @@ class ReminderDeliveryDeviceTest {
             | --- | --- | --- | --- | --- | --- |
             | $day | ${start.toLocalTime()} | ${end.toLocalTime()} | TEST 1 | T | Test Room |
             | $day | ${later.toLocalTime()} | ${laterEnd.toLocalTime()} | TEST 1 | T | Test Room |
+            ## Changes
+            | Date | Action | Start | End | Course | Lecturers | Location |
+            | --- | --- | --- | --- | --- | --- | --- |
+            | ${start.toLocalDate()} | room | ${start.toLocalTime()} | | TEST 1 | | New Studio |
         """.trimIndent()
         val file = AtomicFile(File(context.filesDir, "last-valid.md"))
         val output = file.startWrite()
@@ -91,6 +95,14 @@ class ReminderDeliveryDeviceTest {
             val lag = java.time.Duration.between(expected, observed).toMillis()
             Log.i("RoutinedDeviceTest", "Exact reminder delivered; observed lag=${lag}ms")
             assertTrue("Reminder was observed too early or more than 30 seconds late: ${lag}ms", lag in 0..30_000)
+            val notification = manager.activeNotifications.first { it.notification.extras.getCharSequence("android.title")?.contains("Synthetic reminder") == true }.notification
+            assertTrue(notification.extras.getCharSequence("android.text").toString().contains("New Studio"))
+            val activity = instrumentation.startActivitySync(android.content.Intent(context,MainActivity::class.java)
+                .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
+            try {
+                notification.contentIntent.send()
+                awaitDetail("New Studio")
+            } finally { instrumentation.runOnMainSync { activity.finish() } }
             context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit().putBoolean("reminders_enabled", false).commit()
             RoutineAlarmScheduler.requestRebuild(context)
             val disableDeadline = Instant.now().plusSeconds(8)

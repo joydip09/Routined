@@ -1,6 +1,6 @@
 # Development handoff
 
-**Current: 0.3.0-rc1.** The personal APK is a release variant signed with the existing debug key. See [verification](docs/TESTING.md) and [open findings](docs/UI_AUDIT.md). `tools/icons.py` regenerates the original vector artwork; `tools/check_ui.py` checks resource and UI wiring. Neither is needed for an ordinary Gradle build.
+**Current: 0.4.0.** See [release notes and signing choices](docs/RELEASE-0.4.0.md), [verification](docs/TESTING.md) and [remaining work](TODO.md). `tools/icons.py` regenerates the original vector artwork; `tools/check_ui.py` checks resource and UI wiring. Neither is needed for an ordinary Gradle build.
 
 ## Current state
 
@@ -13,7 +13,7 @@ Routined is personal and local-first. On 0.2.0-dev the user confirmed a real rem
 3. Run `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease`. The unsigned release APK and debug APK are under the app module's generated build outputs. `assembleRelease` does **not** configure a release signing key.
 4. Test on an authorized physical Android phone. Never assume an APK build proves reminder delivery, widget rendering, reboot behavior or startup performance.
 
-The first installable release was signed separately with the existing Android **debug key** to allow a personal test install and update the previous debug build. It is not signed with a durable production release key. Before relying on future upgrades, establish and back up a stable release key; changing signing identities can prevent an in-place update. Never commit private keys, passwords, real routine files or contacts.
+The release key is external to Git (PKCS12, alias `routined`). Align before signing. Run `apksigner sign --ks "$KEYSTORE" --ks-key-alias routined --out "$APK" "$ALIGNED"` and enter the password at the prompt. Run `apksigner verify --verbose --print-certs "$APK"` and compare the certificate to the previous release. Keep the old debug-key-compatible APK separate. Never commit keys, passwords, real routine files or contacts.
 
 ## Source map
 

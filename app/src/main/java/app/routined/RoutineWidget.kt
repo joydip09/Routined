@@ -1,7 +1,6 @@
 package app.routined
 
 import android.content.Context
-import android.content.Intent
 import android.util.Log
 import androidx.compose.runtime.*
 import androidx.compose.ui.graphics.Color
@@ -21,7 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.update
 
 enum class WidgetDesign { STRIP, STANDARD, FUNKY, COMPACT }
-private data class WidgetRenderState(val summary:WidgetSummary,val background:Color,val foreground:Color,val accent:Color)
+private data class WidgetRenderState(val summary:WidgetSummary,val background:Color,val foreground:Color,val accent:Color,val fontScale:Float)
 private object WidgetRevision { val changes=MutableStateFlow(0L) }
 
 abstract class BaseRoutineWidget(private val design:WidgetDesign):GlanceAppWidget() {
@@ -33,7 +32,7 @@ abstract class BaseRoutineWidget(private val design:WidgetDesign):GlanceAppWidge
             val state by produceState(initialValue=initial,key1=revision){
                 value=withContext(Dispatchers.IO){readWidgetState(context)}
             }
-            WidgetLayout(state.summary,design,state.background,state.foreground,state.accent)
+            WidgetLayout(state.summary,design,state.background,state.foreground,state.accent,state.fontScale)
         }
     }
 }
@@ -41,82 +40,143 @@ private fun readWidgetState(context:Context):WidgetRenderState {
     val prefs=context.getSharedPreferences("MainActivity",Context.MODE_PRIVATE)
     val settings=AppearanceSettings(prefs.getString("appearance_mode",null)?:"System",prefs.getString("appearance_accent",null)?:"System")
     val p=palette(context,settings)
-    return WidgetRenderState(WidgetPresenter.build(cachedSchedule(context),Instant.now()),lerp(p.surfaceContainer,p.primary,.065f),p.onSurface,p.primary)
+    return WidgetRenderState(WidgetPresenter.build(cachedSchedule(context),Instant.now()),lerp(p.surfaceContainer,p.primary,.065f),p.onSurface,p.primary,context.resources.configuration.fontScale)
 }
 class RoutineWidget:BaseRoutineWidget(WidgetDesign.FUNKY)
 class StripRoutineWidget:BaseRoutineWidget(WidgetDesign.STRIP)
 class StandardRoutineWidget:BaseRoutineWidget(WidgetDesign.STANDARD)
 class CompactRoutineWidget:BaseRoutineWidget(WidgetDesign.COMPACT)
 
-@Composable private fun Line(value:String,ink:Color,size:Int,bold:Boolean=false,lines:Int=1,mono:Boolean=false,mod:GlanceModifier=GlanceModifier) {
+@Composable private fun Line(value:String,ink:Color,size:Int,bold:Boolean=false,lines:Int=1,mod:GlanceModifier=GlanceModifier) {
     Text(value,modifier=mod,maxLines=lines,style=TextStyle(color=ColorProvider(ink),fontSize=size.sp,
-        fontWeight=if(bold) FontWeight.Bold else FontWeight.Normal,fontFamily=if(mono) FontFamily.Monospace else FontFamily.SansSerif))
+        fontWeight=if(bold) FontWeight.Bold else FontWeight.Normal,fontFamily=FontFamily.SansSerif))
 }
-@Composable internal fun WidgetLayout(summary:WidgetSummary,design:WidgetDesign,background:Color,foreground:Color,accentText:Color) {
+
+@Composable private fun Rule(color:Color) {
+    Box(GlanceModifier.fillMaxWidth().height(1.dp).background(color)) {}
+}
+
+@Composable internal fun WidgetLayout(summary:WidgetSummary,design:WidgetDesign,background:Color,foreground:Color,accentText:Color,fontScale:Float) {
     val s=summary
     val size=LocalSize.current
-    val short=size.height<155.dp
-    val tall=size.height>=195.dp
-    val narrow=size.width<155.dp
     val studio=design==WidgetDesign.FUNKY
     val bg=if(studio) accentText else background
     val fg=if(studio) background else foreground
     val accent=if(studio) background else accentText
-    val soft=lerp(bg,accent,.15f)
-    val base=GlanceModifier.fillMaxSize().background(bg).cornerRadius(24.dp).clickable(actionStartActivity(Intent(LocalContext.current,MainActivity::class.java)))
+    val soft=lerp(bg,accent,.25f)
+    val context=LocalContext.current
+    val base=GlanceModifier.fillMaxSize().background(bg).cornerRadius(24.dp).clickable(actionStartActivity(classIntent(context,s.target)))
     val room=s.location.substringAfterLast(',').trim()
     val date=s.time.substringBefore(" · ")
     val range=s.time.substringAfter(" · ",s.time)
+    // Launcher cells vary considerably in height. Fit the actual allocation, not the grid count.
+    val scale=fontScale.coerceAtLeast(1f)
+    val h=size.height.value/scale
+    val w=size.width.value/scale
+    val tall=h>=218
+    val short=h<156
     if(s.courseCode.isBlank()) {
         Column(base.padding(horizontal=12.dp,vertical=5.dp),verticalAlignment=Alignment.CenterVertically) {
-            Line(s.title,fg,14,true,2)
-            if(size.height>65.dp) Line(s.subtitle,accent,11,lines=2)
+            Line(s.title,fg,if(short) 17 else 22,true,2)
+            if(h>72) Line(s.subtitle,accent,15,lines=2)
         }; return
     }
     when(design) {
-        WidgetDesign.STRIP -> Row(base.padding(horizontal=13.dp),verticalAlignment=Alignment.CenterVertically) {
-            Column(GlanceModifier.defaultWeight()) {
-                Line(s.label,accent,10,true)
-                Line(s.courseCode,fg,if(size.width<300.dp) 13 else 16,true)
-            }
-            Box(GlanceModifier.width(2.dp).height(30.dp).background(soft)){}
-            Spacer(GlanceModifier.width(10.dp))
-            Column(GlanceModifier.width(if(size.width<300.dp) 125.dp else 177.dp)) {
-                Line("${date.substringBefore(',')}  $range",fg,13,true)
-                Line("${s.lecturerInitials}  ·  $room",accent,11)
+        WidgetDesign.STRIP -> {
+            val large=h>=96 && w>=310
+            val codeSize=if(s.courseCode.length>=9) 24 else 28
+            Row(base.padding(horizontal=12.dp,vertical=if(large) 12.dp else 4.dp),verticalAlignment=Alignment.CenterVertically) {
+                Column(GlanceModifier.defaultWeight().fillMaxHeight(),verticalAlignment=Alignment.CenterVertically) {
+                    Line(s.label,accent,if(large) 14 else 11,true)
+                    if(large) Spacer(GlanceModifier.defaultWeight())
+                    Line(s.courseCode,fg,if(large) codeSize else if(w>=310) 20 else 15,true)
+                    if(large) {
+                        Spacer(GlanceModifier.defaultWeight())
+                        Line(date,accent,17,true)
+                    }
+                }
+                Box(GlanceModifier.width(1.dp).fillMaxHeight().background(soft)){}
+                Spacer(GlanceModifier.width(11.dp))
+                Column(GlanceModifier.defaultWeight().fillMaxHeight(),verticalAlignment=Alignment.CenterVertically) {
+                    if(large) {
+                        Line(s.lecturerInitials,accent,15,true)
+                        Spacer(GlanceModifier.defaultWeight())
+                        Line(range,fg,23,true)
+                        Spacer(GlanceModifier.defaultWeight())
+                        Line(room,accent,17,true)
+                    } else {
+                        Line("${date.substringAfter(", ")} · $range",fg,if(w>=310) 14 else 11,true)
+                        Line("${s.lecturerInitials} · $room",accent,if(w>=310) 13 else 11)
+                    }
+                }
             }
         }
-        WidgetDesign.STANDARD -> Column(base.padding(horizontal=if(short) 11.dp else 17.dp,vertical=if(short) 6.dp else 14.dp),verticalAlignment=Alignment.CenterVertically) {
-            Row(GlanceModifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
-                Line(s.label,accent,10,true,mod=GlanceModifier.defaultWeight())
-                Line(s.courseCode,accent,11,true,mod=GlanceModifier.background(soft).cornerRadius(12.dp).padding(horizontal=8.dp,vertical=2.dp))
+        WidgetDesign.STANDARD -> {
+            val dense=s.title.length>47 || s.lecturerNames.length>34 || w<320
+            val paired=s.nextLine.isNotEmpty() && s.nextTarget!=null
+            val titleSize=when { short -> 15; paired && !tall -> 17; !tall -> 19; paired && dense -> 20; dense -> 22; paired -> 24; else -> 26 }
+            Column(base.padding(horizontal=13.dp,vertical=if(paired) 7.dp else if(tall) 13.dp else 6.dp)) {
+                Row(GlanceModifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Line(s.label,accent,if(tall) 15 else 12,true,mod=GlanceModifier.defaultWeight())
+                    Line(s.courseCode,accent,if(tall) 17 else 13,true)
+                }
+                Spacer(GlanceModifier.defaultWeight())
+                Line(s.title,fg,titleSize,true,when { paired && short -> 1; tall -> 3; else -> 2 })
+                Line(s.time,accent,if(tall) 19 else if(short) 13 else 16,true)
+                Spacer(GlanceModifier.defaultWeight())
+                if(!short && !paired) Rule(soft)
+                Spacer(GlanceModifier.defaultWeight())
+                Line(s.lecturerNames,fg,if(tall && dense) 16 else if(tall) 19 else if(short) 12 else 15,true,if(tall) 2 else 1)
+                if(h>=130 && (!paired || h>=170)) {
+                    val location=if(tall && w>=320 && s.location.length<=40) s.location else room
+                    Line(location,accent,when { !tall -> 13; location.length>32 -> 15; else -> 17 })
+                }
+                if(paired) {
+                    Column(GlanceModifier.fillMaxWidth().clickable(actionStartActivity(classIntent(context,s.nextTarget)))) {
+                        if(!short) Spacer(GlanceModifier.height(4.dp))
+                        Rule(soft)
+                        Line(s.nextLine,accent,if(tall && s.nextLine.length<=36) 16 else 13,true,
+                            mod=GlanceModifier.fillMaxWidth().padding(vertical=if(tall) 7.dp else 2.dp))
+                    }
+                }
             }
-            Spacer(GlanceModifier.height(if(short) 2.dp else 7.dp))
-            Line(s.title,fg,if(short) 15 else 19,true,if(tall) 3 else if(short) 1 else 2)
-            Line(s.time,accent,if(short) 12 else 14,true)
-            if(!short) Column(GlanceModifier.fillMaxWidth().padding(vertical=7.dp)) {
-                Box(GlanceModifier.fillMaxWidth().height(1.dp).background(soft)){}
+        }
+        WidgetDesign.FUNKY -> {
+            val codeSize=when { short -> 25; w<225 -> 31; s.courseCode.length>=9 -> 38; !tall -> 36; else -> 48 }
+            Column(base.padding(horizontal=13.dp,vertical=if(tall) 15.dp else 7.dp)) {
+                Row(GlanceModifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically) {
+                    Line(s.label,fg,if(tall) 15 else 12,true,mod=GlanceModifier.defaultWeight())
+                    Line(s.lecturerInitials,bg,if(tall && s.lecturerInitials.length<=5) 21 else 14,true,
+                        mod=GlanceModifier.background(fg).cornerRadius(16.dp).padding(horizontal=9.dp,vertical=3.dp))
+                }
+                Spacer(GlanceModifier.defaultWeight())
+                Line(s.courseCode,fg,codeSize,true)
+                Spacer(GlanceModifier.defaultWeight())
+                if(!short) Rule(soft)
+                Spacer(GlanceModifier.defaultWeight())
+                Line(date,fg,if(tall) 19 else 14)
+                Line(range,fg,if(tall && w>=225) 33 else if(short) 18 else 24,true)
             }
-            Line(s.lecturerNames,fg,if(short) 11 else 13,lines=if(tall) 2 else 1)
-            Line(if(short) room else s.location,accent,12,lines=if(tall) 2 else 1)
         }
-        WidgetDesign.FUNKY -> Column(base.padding(if(short) 9.dp else 16.dp),verticalAlignment=Alignment.CenterVertically) {
-            Line(s.label,fg,11,true,mono=true)
-            Spacer(GlanceModifier.height(if(short) 2.dp else 10.dp))
-            Line(s.courseCode,fg,if(short || size.width<225.dp) 22 else 30,true,mono=true)
-            Line(s.time,fg,if(short) 11 else 13,true)
-            Spacer(GlanceModifier.height(if(short) 3.dp else 12.dp))
-            Line(s.lecturerInitials,bg,if(short) 12 else 16,true,mono=true,mod=GlanceModifier.background(fg).cornerRadius(18.dp).padding(horizontal=11.dp,vertical=3.dp))
-        }
-        WidgetDesign.COMPACT -> Column(base.padding(if(short || narrow) 8.dp else 14.dp),verticalAlignment=Alignment.CenterVertically) {
-            Line(s.label,accent,10,true)
-            Spacer(GlanceModifier.height(if(short) 2.dp else 8.dp))
-            Line(s.courseCode,fg,if(narrow || short) 15 else 19,true)
-            Line(date,accent,11)
-            Line(range,fg,if(narrow) 12 else 15,true)
-            Spacer(GlanceModifier.height(if(short) 2.dp else 8.dp))
-            if(tall) { Line(s.lecturerInitials,accent,13,true); Line(room,fg,12) }
-            else Line("${s.lecturerInitials} · $room",accent,11)
+        WidgetDesign.COMPACT -> {
+            val wide=w>=156
+            Column(base.padding(horizontal=if(wide) 11.dp else 7.dp,vertical=if(tall) 14.dp else 6.dp)) {
+                Line(s.label,accent,if(tall) 14 else 12,true)
+                Spacer(GlanceModifier.defaultWeight())
+                Line(s.courseCode,fg,when { short || !wide -> 17; !tall -> 22; s.courseCode.length>=9 -> 24; else -> 29 },true)
+                Spacer(GlanceModifier.defaultWeight())
+                Line(date,accent,if(tall) 16 else 13)
+                Line(range,fg,if(tall && wide) 21 else if(wide) 18 else 14,true)
+                Spacer(GlanceModifier.defaultWeight())
+                if(tall) {
+                    Rule(soft)
+                    Spacer(GlanceModifier.defaultWeight())
+                    Column {
+                        Line(s.lecturerInitials,accent,18,true)
+                        Line(room,fg,17)
+                    }
+                } else Line("${s.lecturerInitials} · $room",accent,if(short) 11 else 13)
+            }
         }
     }
 }

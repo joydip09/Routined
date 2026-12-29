@@ -1,5 +1,19 @@
 # Testing Routined
 
+## 0.4.0 · 2026-12-29
+
+47 unit tests and three isolated Android 17 tests passed. The delivery test used a dated room change, observed its synthetic alert 175 ms after the planned instant, opened the revised class and checked the later reminder was removed when disabled. This is one observation, not a delivery guarantee. The widget tests rendered four sizes and invoked both the current and following class actions on an inflated Details widget. All four next-only images matched the picker PNGs byte for byte.
+
+An isolated phone check used a deliberately invalid local fixture. Line 18 was identified, the saved room stayed visible, and Retry loaded the corrected one-off room. Settings showed the planned 14:50 UTC alert for the 15:00 fixture. No personal file was edited. Debug and release lint reported zero errors, with 32 and 24 warnings respectively. Both release APKs passed alignment and signature checks. See [release notes](RELEASE-0.4.0.md) for the signing distinction.
+
+## 0.3.0-rc2 · 2026-12-29
+
+Installed the signed personal update in place. The selected routine loaded. All 41 unit tests passed, including adjacent-class widget transitions. Debug lint reported 32 warnings and no errors.
+
+On the phone, an isolated schedule with 14 classes per day showed the break countdown and next room. After scrolling, weekdays stayed visible and switching days returned to the first class. The widget test rendered upcoming and in-progress examples at 350×116, 350×247, 258×247 and 167×247 dp. It checked the text span, dates, long names and clipping. Re-rendered previews matched all four source PNGs byte for byte.
+
+The Compact picker preview was visible. No Routined widgets were placed during the check. Android registered the next exact widget alarm for the next class start; actual launcher refresh timing remains unverified.
+
 ## 0.3.0-rc1 · 2026-12-29
 
 The release variant (version code 3) was aligned, signed with the existing Android debug key for personal use, verified with APK signature schemes v2 and v3 and installed in place on Android 17. The installed version and foreground activity were checked. Nothing was published.
@@ -62,6 +76,6 @@ On 0.2.0-dev, the user reports source and sync checks, widget functionality, the
 
 ## Remaining work
 
-Reboot and inexact-alarm behavior, permission-dialog interaction, widget boundary updates in a real launcher, broader provider compatibility, long-term OEM background restrictions, accessibility and the 0.5-second startup target remain to be tested. Holidays and one-off cancellations are not represented in the v1 weekly format. Room/DataStore migration and UI refinement remain future work; they are not required to read the current Markdown snapshot.
+Reboot and inexact-alarm behavior, broader provider compatibility, long-term OEM background restrictions, accessibility and the 0.5-second startup target have not been fully characterized. The optional Changes table and weekly days off are supported from 0.4.0.
 
 For build details, source map, automated tests, signing and privacy guidance see `DEVELOPMENT.md`, `FORMAT.md`, `ARCHITECTURE.md` and `TODO.md`. Automated device tests use a separate application ID and should not be run if that test ID contains data to keep.

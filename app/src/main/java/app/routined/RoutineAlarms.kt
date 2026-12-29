@@ -18,7 +18,6 @@ import androidx.core.content.ContextCompat
 import androidx.glance.appwidget.updateAll
 import java.io.File
 import java.time.Instant
-import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -113,12 +112,13 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         if (start <= System.currentTimeMillis()) return // Never post a stale reminder after class begins.
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Class reminders", NotificationManager.IMPORTANCE_DEFAULT))
-        val zone = try { ZoneId.of(intent.getStringExtra("zone")) } catch (_: Exception) { ZoneId.systemDefault() }
-        val time = Instant.ofEpochMilli(start).atZone(zone).format(DateTimeFormatter.ofPattern("HH:mm"))
-        val open = PendingIntent.getActivity(context, 0, Intent(context, MainActivity::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val course = intent.getStringExtra("course").orEmpty()
-        val title = intent.getStringExtra("title").orEmpty()
-        val text = "$time · ${intent.getStringExtra("location").orEmpty()} · ${intent.getStringExtra("lecturers").orEmpty()}"
+        val target = ClassTarget(start/1000,intent.getStringExtra("course") ?: return)
+        val event = target.resolve(cachedSchedule(context) ?: return) ?: return
+        val time = event.start.format(DateTimeFormatter.ofPattern("HH:mm"))
+        val open = PendingIntent.getActivity(context, 0, classIntent(context,target), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val course = event.lesson.course
+        val title = event.lesson.courseName
+        val text = "$time · ${event.lesson.location} · ${event.lesson.lecturers}"
         val notification = NotificationCompat.Builder(context, CHANNEL).setSmallIcon(R.drawable.ic_week)
             .setContentTitle("$course · $title").setContentText(text).setStyle(NotificationCompat.BigTextStyle().bigText(text))
             .setContentIntent(open).setAutoCancel(true).setPriority(NotificationCompat.PRIORITY_DEFAULT).build()

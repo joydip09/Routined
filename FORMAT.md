@@ -37,6 +37,24 @@ Routined reads a UTF-8 Markdown file. Version 1 requires the four level-2 headin
 - Each class row is **one complete session**. Write a three-period lab as one row with its full start and end time; the app does not silently merge rows. Classes may touch at boundaries but must not overlap on the same weekday.
 - Course codes and faculty initials are case-sensitive unique identifiers. Every class must reference an existing course and faculty entry; location must not be empty. For an unknown lecturer, explicitly define an entry such as `X` above. `+` and `/` are displayed as written between resolved names; `/` is not interpreted as a rotation.
 - A file with invalid tables, identifiers, dates, time zone or overlaps is rejected and the last valid cache is retained. Use escaped `\|` for literal pipe characters inside table cells.
-- The v1 weekly format does not yet express holidays, one-off changes, overnight sessions, or term exceptions. Do not assume a class is cancelled on a holiday. Automatic import of the older grid format is not implemented; convert it to the explicit v1 table.
+- Overnight sessions and automatic import of the older grid format are not supported.
+
+## One-off changes (optional, Routined 0.4.0+)
+
+Keep the normal weekly rows. Append this section once, using dates in the routine timezone. This example works with the sample above:
+
+```markdown
+## Changes
+| Date | Action | Start | End | Course | Lecturers | Location |
+| --- | --- | --- | --- | --- | --- | --- |
+| 2027-01-03 | cancel | 08:50 | | ENG 100 | | |
+| 2027-01-03 | room | 10:40 | | LAB 101 | | Lab 2 |
+| 2027-01-04 | makeup | 14:00 | 14:50 | ENG 100 | AA | Room 3 |
+```
+
+- For `cancel` or `room`, match the original course and start time on that date. Leave End and Lecturers blank. Only `room` takes a new location.
+- For `makeup`, fill every cell. To reschedule, cancel the original and add a makeup. Cancellations apply first, so the new class can reuse the old slot. Duplicate edits, overlaps and dates outside the term are rejected.
+- For recurring days off, optionally add `| holidays | Friday, Saturday |` inside the Settings table. It excludes normal classes on those weekdays. A dated makeup can still run then. Omit this setting if the weekly table already reflects your days off.
+- Save the file, then reopen Routined or tap Refresh. Fix a reported line and tap Retry if needed. The last valid schedule remains active until a valid edit syncs. Removing a change restores the weekly pattern. Older builds do not apply Changes.
 
 This is a format contract for the current parser. The first development release includes a dashboard, weekly routine, settings, widgets and reminders; exact-alarm and notification permissions plus additional device verification are needed. Background file synchronization is not continuous.

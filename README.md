@@ -2,7 +2,9 @@
 
 Routined is an Android routine app under development. A user-selected Markdown file is the source of truth for courses, faculty and recurring classes. Editing the file should update the app after synchronization, without requiring an account or server.
 
-> **Status:** 0.3.0-rc1 is installed for personal testing. See [bugs and improvement ideas](docs/UI_AUDIT.md), [test results](docs/TESTING.md) and [remaining work](TODO.md). It is not a published release.
+> **Personal release 0.4.0.** See [release notes](docs/RELEASE-0.4.0.md), [test results](docs/TESTING.md) and [remaining work](TODO.md). Not published.
+
+Use the optional [Changes table](FORMAT.md) for cancellations, room changes and makeup classes. Settings → Class reminders shows the next planned alert. On Details (4×2), tap the main card for the displayed class or the Next line for the following one. If an edit fails, correct the reported row and tap Retry.
 
 Under **Settings → Appearance**, choose System, Light or Dark. The separate **System** color palette follows the device on Android 12 and later. Choose Ocean, Violet, Forest or Coral to override colors without changing brightness. Older Android versions default to Ocean. Live widgets share these settings.
 

@@ -66,11 +66,22 @@ private fun count(n:Int) = if(n==1) "1 class" else "$n classes"
 
 @Composable
 fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:String?,appearance:AppearanceSettings,
+    target:ClassTarget?, consumeTarget:()->Unit,
     onAppearance:(AppearanceSettings)->Unit,reminderSettings:ReminderSettings,onRemindersChanged:(Boolean,Int)->Unit,
     onAllowNotifications:()->Unit,onNotificationSettings:()->Unit,onExactAlarmSettings:()->Unit,onChoose:()->Unit,onRefresh:()->Unit) {
     var dest by rememberSaveable { mutableStateOf(Destination.TODAY) }
     var selected by remember(schedule) { mutableStateOf<Lesson?>(null) }
-    val open:(Lesson)->Unit = { selected=it }
+    var linked by remember { mutableStateOf<ClassTarget?>(null) }
+    val open:(Lesson)->Unit = { linked=null; selected=it }
+    LaunchedEffect(target,schedule) {
+        if(target!=null && schedule!=null) {
+            dest=Destination.TODAY
+            selected=null
+            linked=target
+            consumeTarget()
+        }
+    }
+    val linkedEvent=linked?.let { link -> schedule?.let { link.resolve(it) } }
     val states=rememberSaveableStateHolder()
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(Unit) { while(true) { now=Instant.now(); delay(10000) } }
@@ -106,16 +117,17 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
                     }
                 }
                 states.SaveableStateProvider(dest.name) {
-                    if(dest==Destination.SETTINGS) SettingsScreen(schedule,status,sourceName,lastSync,appearance,onAppearance,reminderSettings,onRemindersChanged,onAllowNotifications,onNotificationSettings,onExactAlarmSettings,onChoose,onRefresh)
+                    if(dest==Destination.SETTINGS) SettingsScreen(schedule,status,sourceName,lastSync,appearance,onAppearance,reminderSettings,onRemindersChanged,onAllowNotifications,onNotificationSettings,onExactAlarmSettings,onChoose,onRefresh,now)
                     else if(schedule==null || timeline==null) Column(Modifier.verticalScroll(rememberScrollState())) {
                         Panel {
                             Glyph(R.drawable.ic_week,size=42,tint=colors.primary)
                             Text("Your week in one place",style=type.headlineSmall,fontWeight=FontWeight.Bold)
                             Text(if(failed) status else "Choose a version 1 Markdown routine to see your classes, lecturers and reminders.",color=if(failed) colors.error else colors.onSurfaceVariant)
                             Button(onClick=onChoose){ Text("Choose routine") }
+                            if(failed && sourceName!=null) OutlinedButton(onRefresh){ Text("Retry") }
                         }
                     } else when(dest) {
-                        Destination.TODAY -> TodayScreen(schedule,timeline,now,failed,{dest=Destination.SETTINGS},open)
+                        Destination.TODAY -> TodayScreen(schedule,timeline,now,status.takeIf { failed },onRefresh,open)
                         Destination.ROUTINE -> RoutineScreen(schedule,now,open)
                         Destination.DIRECTORY -> DirectoryScreen(schedule,open)
                         else -> Unit
@@ -124,12 +136,16 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
             }
         }
     }
-    selected?.let { lesson ->
-        Sheet({selected=null}) {
+    if(linked!=null && linkedEvent==null && schedule!=null) Sheet({linked=null}) {
+        Text("This class is no longer on your schedule.",style=type.titleMedium)
+    }
+    (linkedEvent?.lesson ?: selected)?.let { lesson ->
+        Sheet({selected=null;linked=null}) {
             Text(lesson.course,color=colors.primary,style=type.labelLarge)
             Text(lesson.courseName,style=type.headlineSmall,fontWeight=FontWeight.Bold)
             HorizontalDivider(color=colors.outlineVariant)
-            Info(R.drawable.ic_today,"${lesson.day.title()}  ·  ${lesson.start}–${lesson.end}")
+            val day=linkedEvent?.start?.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) ?: lesson.day.title()
+            Info(R.drawable.ic_today,"$day  ·  ${lesson.start}–${lesson.end}")
             Info(R.drawable.ic_person,lesson.lecturers); Info(R.drawable.ic_pin,lesson.location)
             Info(R.drawable.ic_bell,when { !reminderSettings.enabled -> "Reminders off"; !reminderSettings.notificationsAllowed -> "Notifications blocked"; else -> "${reminderSettings.minutes} min before class" })
         }
@@ -145,11 +161,16 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
     }
 }
 
-@Composable private fun TodayScreen(schedule:Schedule,t:Timeline,now:Instant,failed:Boolean,settings:()->Unit,open:(Lesson)->Unit) {
+@Composable private fun TodayScreen(schedule:Schedule,t:Timeline,now:Instant,error:String?,retry:()->Unit,open:(Lesson)->Unit) {
     val focused=t.current ?: t.next
     LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
-        if(failed) item { Surface(onClick=settings,shape=round,color=colors.errorContainer) { Text("Sync failed. Showing the last valid routine. Tap for details.",Modifier.fillMaxWidth().padding(16.dp)) } }
-        if(focused!=null) item { Hero(focused,t.current!=null,now,open) }
+        if(error!=null) item { Surface(shape=round,color=colors.errorContainer) {
+            Column(Modifier.fillMaxWidth().padding(16.dp)) { Text(error); TextButton(retry){ Text("Retry") } }
+        } }
+        if(focused!=null) item {
+            val onBreak = t.current == null && focused in t.today && t.today.any { !now.isBefore(it.end.toInstant()) }
+            Hero(focused,t.current!=null,onBreak,now,open)
+        }
         else item { Empty("All clear","No more classes in this term.") }
         if(t.current!=null && t.next!=null) item {
             Surface(onClick={open(t.next.lesson)},shape=round,color=colors.secondaryContainer) {
@@ -168,19 +189,20 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
     }
 }
 
-@Composable private fun Hero(event:ClassOccurrence,live:Boolean,now:Instant,open:(Lesson)->Unit) {
+@Composable private fun Hero(event:ClassOccurrence,live:Boolean,onBreak:Boolean,now:Instant,open:(Lesson)->Unit) {
     val l=event.lesson
     val fg=colors.onPrimary
     val target=if(live) event.end else event.start
-    val mins=(Duration.between(now,target.toInstant()).seconds+59)/60
+    val mins=Duration.between(now,target.toInstant()).minusNanos(1).toMinutes()+1
     val eta=when { mins>=1440 -> event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM")); mins>=60 -> "${mins/60}h ${mins%60}m"; else -> "${mins}m" }
     Surface(onClick={open(l)},shape=RoundedCornerShape(28.dp),color=colors.primary,contentColor=fg) {
         Column(Modifier.fillMaxWidth().drawBehind {
             for(i in 1..5) drawCircle(fg.copy(alpha=.085f),(34+i*14).dp.toPx(),Offset(size.width*.96f,8.dp.toPx()),style=Stroke(2.dp.toPx()))
         }.padding(20.dp),verticalArrangement=Arrangement.spacedBy(9.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(8.dp)) {
-                Text(if(live) "IN PROGRESS" else "UP NEXT",Modifier.background(fg.copy(alpha=.15f),CircleShape).padding(horizontal=10.dp,vertical=5.dp),style=type.labelSmall,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
-                Text(if(live) "$eta left" else if(mins<1440) "In $eta" else eta,Modifier.weight(1f),style=type.labelLarge)
+                val label = when { onBreak -> "ON BREAK"; live -> "IN PROGRESS"; else -> "UP NEXT" }
+                Text(label,Modifier.background(fg.copy(alpha=.15f),CircleShape).padding(horizontal=10.dp,vertical=5.dp),style=type.labelSmall,letterSpacing=1.sp,fontWeight=FontWeight.Bold)
+                Text(if(live || onBreak) "$eta left" else if(mins<1440) "In $eta" else eta,Modifier.weight(1f),style=type.labelLarge)
                 Glyph(R.drawable.ic_right)
             }
             Text(l.courseName,style=type.headlineSmall,letterSpacing=(-.6).sp,fontWeight=FontWeight.Bold)
@@ -190,7 +212,9 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
                 val length=Duration.between(event.start,event.end).seconds.coerceAtLeast(1)
                 LinearProgressIndicator(progress={ (elapsed.toFloat()/length).coerceIn(0f,1f) },modifier=Modifier.fillMaxWidth().padding(vertical=3.dp),color=fg,trackColor=fg.copy(alpha=.22f))
             } else HorizontalDivider(color=fg.copy(alpha=.22f))
-            Info(R.drawable.ic_person,l.lecturers,fg); Info(R.drawable.ic_pin,l.location,fg)
+            if (onBreak) Info(R.drawable.ic_pin,"Next room: ${l.location}",fg)
+            Info(R.drawable.ic_person,l.lecturers,fg)
+            if (!onBreak) Info(R.drawable.ic_pin,l.location,fg)
         }
     }
 }
@@ -214,10 +238,12 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
     val local=now.atZone(schedule.timezone).dayOfWeek
     var pick by rememberSaveable(schedule.timezone.id){mutableIntStateOf(0)}
     val day=if(pick==0) local else DayOfWeek.of(pick)
-    val classes=schedule.classes.filter { it.day==day }
+    val today=now.atZone(schedule.timezone).toLocalDate()
+    val date=today.plusDays(((day.value-local.value+7)%7).toLong())
+    val changed=date in schedule.overrides
+    val classes=if(changed) schedule.lessonsOn(date) else schedule.classes.filter { it.day==day }.sortedBy { it.start }
     val days=listOf(DayOfWeek.SUNDAY)+DayOfWeek.entries.dropLast(1)
-    LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
-        item {
+    Column(verticalArrangement=gap) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                 days.forEach { d ->
                     val chosen=day==d
@@ -229,15 +255,19 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
                     }
                 }
             }
+        key(day) {
+            LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
+                item { Row(verticalAlignment=Alignment.CenterVertically) {
+                    Text(day.title(),Modifier.weight(1f),style=type.titleLarge,fontWeight=FontWeight.Bold)
+                    if(day!=local) TextButton({pick=0}){Text("Today")}
+                    Text(count(classes.size),style=type.labelMedium,color=colors.onSurfaceVariant)
+                } }
+                if(changed) item { Info(R.drawable.ic_week,"Changes for ${date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))} only") }
+                if(classes.isEmpty()) item { Empty("Day off",if(changed) "No classes on this date." else "No weekly classes on ${day.title()}.") }
+                items(classes) { LessonRow(it,open) }
+                item { Info(R.drawable.ic_week,"${if(changed) "Adjusted schedule" else "Weekly pattern"}  ·  ${schedule.timezone.id}") }
+            }
         }
-        item { Row(verticalAlignment=Alignment.CenterVertically) {
-            Text(day.title(),Modifier.weight(1f),style=type.titleLarge,fontWeight=FontWeight.Bold)
-            if(day!=local) TextButton({pick=0}){Text("Today")}
-            Text(count(classes.size),style=type.labelMedium,color=colors.onSurfaceVariant)
-        } }
-        if(classes.isEmpty()) item { Empty("Day off","No weekly classes on ${day.title()}.") }
-        items(classes) { LessonRow(it,open) }
-        item { Info(R.drawable.ic_week,"Weekly pattern  ·  ${schedule.timezone.id}") }
     }
 }
 
@@ -296,7 +326,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun SettingsScreen(schedule:Schedule?,status:String,sourceName:String?,lastSync:String?,appearance:AppearanceSettings,
-    change:(AppearanceSettings)->Unit,r:ReminderSettings,remind:(Boolean,Int)->Unit,allow:()->Unit,notifications:()->Unit,exact:()->Unit,choose:()->Unit,refresh:()->Unit) {
+    change:(AppearanceSettings)->Unit,r:ReminderSettings,remind:(Boolean,Int)->Unit,allow:()->Unit,notifications:()->Unit,exact:()->Unit,choose:()->Unit,refresh:()->Unit,now:Instant) {
     val context=LocalContext.current
     LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
         item { Group(R.drawable.ic_file,"Routine file") {
@@ -304,7 +334,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
             Text(status,style=type.bodyMedium,color=if(status.startsWith("Sync failed")||status.startsWith("Unable")) colors.error else colors.onSurfaceVariant)
             lastSync?.let { Text("Last successful sync: $it",style=type.bodySmall) }
             schedule?.let { Text(it.timezone.id,style=type.bodySmall) }
-            FlowRow(horizontalArrangement=gap) { Button(choose){Text("Choose file")}; OutlinedButton(refresh,enabled=sourceName!=null && status!="Checking source…"){Text("Refresh")} }
+            FlowRow(horizontalArrangement=gap) { Button(choose){Text("Choose file")}; OutlinedButton(refresh,enabled=sourceName!=null && status!="Checking source…"){Text(if(status.startsWith("Sync failed")) "Retry" else "Refresh")} }
         } }
         item { Group(R.drawable.ic_palette,"Appearance") {
             Options(listOf("System","Light","Dark"),appearance.mode){change(appearance.copy(mode=it))}
@@ -323,6 +353,14 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Str
             Text(if(android.os.Build.VERSION.SDK_INT>=31) "System colors follow your device. Widgets use the same palette." else "Widgets use the same colors as the app.",style=type.bodySmall,color=colors.onSurfaceVariant)
         } }
         item { Group(R.drawable.ic_bell,"Class reminders") {
+            if(r.enabled && r.notificationsAllowed && schedule!=null) {
+                val alert=remember(schedule,now,r.minutes) { ReminderPlanner.plan(schedule,now,r.minutes).firstOrNull() }
+                val description=if(alert==null) "No upcoming alerts" else {
+                    val time=alert.fireAt.atZone(schedule.timezone).format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))
+                    "Next planned alert: ${alert.lesson.course}\n$time · ${schedule.timezone.id}"
+                }
+                Info(R.drawable.ic_today,description)
+            }
             Row(verticalAlignment=Alignment.CenterVertically) { Text("Notify before class",Modifier.weight(1f)); Switch(r.enabled,{remind(it,r.minutes)},Modifier.semantics {contentDescription="Class reminders"}) }
             if(r.enabled) Options(listOf("5 min","10 min","15 min","30 min"),"${r.minutes} min"){remind(true,it.substringBefore(' ').toInt())}
             HorizontalDivider(color=colors.outlineVariant)

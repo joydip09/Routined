@@ -6,7 +6,7 @@ Routined is Android-only and local-first. The first-run state asks for a routine
 
 ## Data contract
 
-Markdown format v1 is documented in FORMAT.md. Each class row represents one full session; automatic merging is not performed. The supplied grid is not automatically imported in the initial version. `+` and `/` remain literal lecturer separators, and unknown lecturers require an explicit faculty entry. Term end is optional and inclusive. Weekly schedules do not imply holiday awareness. To avoid ambiguous or invented information, overnight and overlapping sessions are rejected and holidays/one-off changes are deferred.
+Markdown format v1 is documented in FORMAT.md. Each class row represents one full session. The original grid is not automatically imported. `+` and `/` remain literal lecturer separators; unknown lecturers require an explicit faculty entry. Term end is optional and inclusive. Overnight and overlapping sessions are rejected. Optional weekly days off and a dated Changes table are explicit; no public holiday calendar is assumed.
 
 ## Platform and architecture
 
@@ -16,7 +16,7 @@ Use Compose and Material 3 for UI, Room for the durable normalized cache and Dat
 
 ## Recurrence and daylight saving
 
-Class occurrences are calculated in the schedule's IANA time zone, within the inclusive term dates. A class is current from its start instant up to, but not including, its end; the next class is the earliest later start. Java's zone rules shift nonexistent local times forward through a daylight-saving gap and choose the earlier offset when a local time is repeated. An occurrence whose resulting end is not later than its start is skipped; the next-class search checks up to 14 days from today or the term start, whichever is later. More complete handling and user-facing warnings for exceptional DST transitions remain future work. Holidays and other exceptions are not yet represented.
+Class occurrences are calculated in the schedule's IANA time zone within inclusive term dates. A class is current from its start up to, but not including, its end. Java's zone rules shift nonexistent local times forward through daylight-saving gaps and choose the earlier offset for repeated local times. Nonpositive occurrences are skipped. Dashboard, widgets, taps and reminders resolve the same dated schedule. The next-class search extends past consecutive weeks of cancellations. The directory still describes the normal weekly pattern.
 
 ## Performance and verification
 
