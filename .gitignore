@@ -3,6 +3,26 @@
 /.state/
 /.tmp/
 /.gradle/
+/.kotlin/
+/.private/
+/private/
+/signing/
+/Routined-signing/
+/keystores/
+/backups/
+/screenshots/
+*.apk
+*.aab
+*.idsig
+*.apks
+password.txt
+key.properties
+keystore.properties
+signing.properties
+Routine.md
+Sample_Routine.md
+last-valid.md
+SAFEKEEPING.md
 **/build/
 
 # Machine-specific configuration, secrets, and signing keys

@@ -2,7 +2,7 @@
 
 Routined is an Android routine app under development. A user-selected Markdown file is the source of truth for courses, faculty and recurring classes. Editing the file should update the app after synchronization, without requiring an account or server.
 
-> **Personal release 0.4.0.** See [release notes](docs/RELEASE-0.4.0.md), [test results](docs/TESTING.md) and [remaining work](TODO.md). Not published.
+> **Routined 0.4.0.** See [release notes and installation](docs/RELEASE-0.4.0.md), [test results](docs/TESTING.md) and [remaining work](TODO.md).
 
 Use the optional [Changes table](FORMAT.md) for cancellations, room changes and makeup classes. Settings → Class reminders shows the next planned alert. On Details (4×2), tap the main card for the displayed class or the Next line for the following one. If an edit fails, correct the reported row and tap Retry.
 
