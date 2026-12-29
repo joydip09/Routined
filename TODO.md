@@ -10,7 +10,7 @@
 - [x] Wake once per class day, 30, 40 or 50 minutes early. Respect cancellations and makeups.
 - [x] Add sound, vibration, Dismiss, Snooze, timeout, Test alarm and Skip next alarm. Show the next alarm in Settings and Today.
 - [x] Build and verify the [signed APK](docs/RELEASE-0.5.0.md) against the v0.4.1 certificate.
-- [ ] Complete [manual phone checks](docs/TESTING.md).
+- [x] Complete [manual phone checks](docs/TESTING.md).
 
 ## Done in 0.4.1
 
