@@ -39,6 +39,19 @@ Routined reads a UTF-8 Markdown file. Version 1 requires the four level-2 headin
 - A file with invalid tables, identifiers, dates, time zone or overlaps is rejected and the last valid cache is retained. Use escaped `\|` for literal pipe characters inside table cells.
 - Overnight sessions and automatic import of the older grid format are not supported.
 
+## Vacation (optional, Routined 0.5.0+)
+
+To pause the schedule, insert both rows directly inside the `## Settings` table, with no blank line before them:
+
+```markdown
+| vacation_start | 2027-01-10 |
+| vacation_end   | 2027-01-20 |
+```
+
+This example silences January 10 through January 20 **inclusive** in the routine timezone. Normal scheduling resumes January 21. Use the same date twice for one day off. Remove both rows to clear the vacation. Only one range is supported. Missing, invalid or reversed dates fail validation; the last valid schedule stays active.
+
+Vacation overrides even makeup classes. No automatic wake-up, snooze or reminder may fire during the break, including one for an early class the following morning. A class inside the break cannot trigger an alert the night before. Save and reopen Routined or tap **Refresh** after editing. Older versions do not enforce these dates.
+
 ## One-off changes (optional, Routined 0.4.0+)
 
 Keep the normal weekly rows. Append this section once, using dates in the routine timezone. This example works with the sample above:
@@ -57,4 +70,4 @@ Keep the normal weekly rows. Append this section once, using dates in the routin
 - For recurring days off, optionally add `| holidays | Friday, Saturday |` inside the Settings table. It excludes normal classes on those weekdays. A dated makeup can still run then. Omit this setting if the weekly table already reflects your days off.
 - Save the file, then reopen Routined or tap Refresh. Fix a reported line and tap Retry if needed. The last valid schedule remains active until a valid edit syncs. Removing a change restores the weekly pattern. Older builds do not apply Changes.
 
-This is a format contract for the current parser. The first development release includes a dashboard, weekly routine, settings, widgets and reminders; exact-alarm and notification permissions plus additional device verification are needed. Background file synchronization is not continuous.
+File checks happen on selection, resume or manual refresh, not continuously. Alarm lead times, sound, skipped alarms and in-app cancellations are device settings, not Markdown rows.

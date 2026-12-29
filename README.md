@@ -2,16 +2,24 @@
 
 An offline class planner for **Android 8.0+**. Keep your timetable in one Markdown file. Routined shows what’s happening now, where to go next, and how much time you have between classes. No account or server required.
 
-[Download the APK](https://github.com/joydip09/Routined/releases/latest) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.4.1.md)
+[Download the APK](https://github.com/joydip09/Routined/releases/latest) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.5.0.md)
 
 ## Install
 
-1. Open [GitHub Releases](https://github.com/joydip09/Routined/releases) on your phone. Under **Assets**, download the file ending in **`-release.apk`**, not a source archive.
+1. Open [GitHub Releases](https://github.com/joydip09/Routined/releases/latest) on your phone. Under **Assets**, download the file ending in **`-release.apk`**, not a source archive.
 2. Open the APK and tap **Install**. If Android asks, allow installation from the browser or file manager you used. You can turn that permission off afterward.
 3. Copy the [example timetable](FORMAT.md) into a file named `Routine.md`. Replace the sample courses, lecturers, dates and timezone with your own. Use one row per class session.
 4. Open Routined, tap **Choose routine**, and select the file.
 
 > **Coming from a debug-signed test build?** Back up your Markdown file and note your settings before uninstalling it. The release APK uses a different signing key. After installing, select your file again and restore your widgets.
+
+## New in 0.5.0
+
+- **First class alarm:** In Settings, choose 30, 40 or 50 minutes before the day’s first class. This ringing alarm is off by default and separate from reminders. Allow notifications and precise alarms. Use **Test alarm** to check the sound or **Skip next alarm** for one day.
+- **Vacation:** Add [two dates](FORMAT.md#vacation-optional-routined-050) to your Markdown settings to pause classes and automatic alerts through the last date, including makeup sessions. Refresh after editing.
+- **Battery:** The dashboard clock pauses off-screen. Unchanged reminders no longer need to be rescheduled on every visit.
+
+See [alarm controls and edge cases](docs/PLAN-0.5.0.md).
 
 ## Everyday use
 

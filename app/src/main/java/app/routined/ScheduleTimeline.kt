@@ -24,6 +24,13 @@ object ScheduleTimeline {
             var date = first
             var normalDays = 0
             while (normalDays <= 14 && (schedule.end == null || date <= schedule.end)) {
+                if (schedule.onVacation(date)) {
+                    val last = requireNotNull(schedule.vacation).endInclusive
+                    if (last == LocalDate.MAX) break
+                    date = last.plusDays(1)
+                    normalDays = 0
+                    continue
+                }
                 yieldAll(onDate(schedule,date))
                 if (date !in schedule.overrides) normalDays++ else normalDays=0
                 if (date == LocalDate.MAX) break

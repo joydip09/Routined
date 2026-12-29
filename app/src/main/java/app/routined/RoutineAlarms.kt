@@ -23,6 +23,7 @@ import kotlinx.coroutines.launch
 
 private const val CLASS_ALARM = "app.routined.CLASS_ALARM"
 private const val WIDGET_ALARM = "app.routined.WIDGET_ALARM"
+private const val WAKE_ALARM = "app.routined.WAKE_ALARM"
 private const val REBUILD_ALARMS = "app.routined.REBUILD_ALARMS"
 private const val CHANNEL = "class_reminders"
 
@@ -51,11 +52,36 @@ object RoutineAlarmScheduler {
         } catch (_: SecurityException) { alarm.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, at, operation) }
     }
     @Synchronized
-    fun reconcile(context: Context, schedule: Schedule?) {
+    fun reconcile(context: Context, schedule: Schedule?, force: Boolean = false) {
         val manager = context.getSystemService(AlarmManager::class.java)
         val state = context.getSharedPreferences("scheduled_alarms", Context.MODE_PRIVATE)
-        state.getStringSet("ids", emptySet()).orEmpty().forEach { id ->
-            manager.cancel(pending(context, CLASS_ALARM, Uri.parse(id)))
+        val previous = state.getStringSet("ids", emptySet()).orEmpty()
+        val edit = state.edit()
+        val exact = canUseExactAlarms(context)
+        var operations = state.getLong("operations",0)
+        fun update(action: String, id: String, at: Long, course: String = "", start: Long = 0L): Boolean {
+            val uri = if (action == CLASS_ALARM) Uri.parse(id) else null
+            val signature = "$at:$exact:$start:$course"
+            if (!force && at != 0L && state.getString(id,null) == signature) {
+                val intent = Intent(context,RoutineAlarmReceiver::class.java).setAction(action).setData(uri)
+                if (PendingIntent.getBroadcast(context,0,intent,PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE) != null) return true
+            }
+            if (at == 0L && !force && !state.contains(id) && id !in previous) return false
+            operations++
+            val op = pending(context,action,uri) {
+                putExtra("course",course); putExtra("start",start); putExtra("due",at)
+            }
+            if (at == 0L) {
+                manager.cancel(op); op.cancel(); edit.remove(id)
+                return false
+            }
+            if (action == WAKE_ALARM) {
+                val show = PendingIntent.getActivity(context,1,classIntent(context,ClassTarget(start/1000,course)),PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+                try { manager.setAlarmClock(AlarmManager.AlarmClockInfo(at,show),op) }
+                catch (_: SecurityException) { edit.remove(id); return false }
+            } else schedule(manager,context,at,op)
+            edit.putString(id,signature)
+            return true
         }
         val ids = mutableSetOf<String>()
         val prefs = context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
@@ -64,26 +90,26 @@ object RoutineAlarmScheduler {
             val lead = prefs.getInt("reminder_minutes", 10).coerceIn(0, 1440)
             ReminderPlanner.plan(schedule, now, lead).forEach { entry ->
                 val id = "routined://class/${entry.startsAt.epochSecond}"
-                val operation = pending(context, CLASS_ALARM, Uri.parse(id)) {
-                    putExtra("course", entry.lesson.course)
-                    putExtra("title", entry.lesson.courseName)
-                    putExtra("lecturers", entry.lesson.lecturers)
-                    putExtra("location", entry.lesson.location)
-                    putExtra("start", entry.startsAt.toEpochMilli())
-                    putExtra("zone", schedule.timezone.id)
-                }
-                schedule(manager, context, entry.fireAt.toEpochMilli(), operation)
+                update(CLASS_ALARM,id,entry.fireAt.toEpochMilli(),entry.lesson.course,entry.startsAt.toEpochMilli())
                 ids.add(id)
             }
         }
-        state.edit().putStringSet("ids", ids).apply()
-        val widgetAlarm = pending(context, WIDGET_ALARM)
-        manager.cancel(widgetAlarm)
-        if (schedule != null) {
-            val timeline = ScheduleTimeline.at(schedule, now)
-            val boundary = listOfNotNull(timeline.current?.end?.toInstant(), timeline.next?.start?.toInstant()).filter { it.isAfter(now) }.minOrNull()
-            if (boundary != null) schedule(manager, context, boundary.toEpochMilli(), widgetAlarm)
-        }
+        (previous - ids).forEach { update(CLASS_ALARM,it,0) }
+        if (ids != previous) edit.putStringSet("ids",ids)
+        val timeline = schedule?.let { ScheduleTimeline.at(it,now) }
+        val boundary = listOfNotNull(timeline?.current?.end?.toInstant(),timeline?.next?.start?.toInstant()).minOrNull()
+        update(WIDGET_ALARM,"widget",boundary?.toEpochMilli() ?: 0)
+        val options = context.wakeOptions()
+        val wake = schedule?.let { nextWake(it,now,options) }
+        if (options.snooze != null && wake?.snoozed != true && options.snooze.at > now)
+            context.wakePrefs().edit().remove("snoozeCourse").apply()
+        val candidate = wake?.takeIf { exact && context.wakeNotifications() }
+        val at = candidate?.at?.toEpochMilli() ?: 0L
+        val installed = update(WAKE_ALARM,"wake",at,candidate?.event?.lesson?.course.orEmpty(),candidate?.event?.start?.toInstant()?.toEpochMilli() ?: 0L)
+        val wakeAt = if (installed) at else 0L
+        if (wakeAt != state.getLong("wakeAt",0)) edit.putLong("wakeAt",wakeAt)
+        if (operations != state.getLong("operations",0)) edit.putLong("operations",operations)
+        edit.apply()
     }
     fun requestRebuild(context: Context) {
         context.sendBroadcast(Intent(context, RoutineAlarmReceiver::class.java).setAction(REBUILD_ALARMS))
@@ -95,15 +121,31 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                if (intent.action == CLASS_ALARM) notifyClass(context, intent)
                 synchronized(RoutineAlarmScheduler) {
-                    RoutineAlarmScheduler.reconcile(context, cachedSchedule(context))
+                    val s = cachedSchedule(context)
+                    if (s != null && !s.quiet(Instant.now())) {
+                        if (intent.action == CLASS_ALARM) notifyClass(context,intent,s)
+                        if (intent.action == WAKE_ALARM) deliverWake(context,intent,s)
+                    }
+                    WakeService.checkActive(context,s)
+                    val force = intent.action !in setOf(CLASS_ALARM,WIDGET_ALARM,WAKE_ALARM,REBUILD_ALARMS)
+                    RoutineAlarmScheduler.reconcile(context,s,force)
                 }
                 updateAllRoutineWidgets(context)
             } finally { pending.finish() }
         }
     }
-    private fun notifyClass(context: Context, intent: Intent) {
+    private fun deliverWake(c: Context, intent: Intent, s: Schedule) {
+        val now = System.currentTimeMillis()
+        val due = intent.getLongExtra("due",0)
+        if (now-due !in 0L..60000L || !canUseExactAlarms(c) || !c.wakeNotifications()) return
+        val wake = nextWake(s,Instant.ofEpochMilli(due-1),c.wakeOptions()) ?: return
+        if (wake.at.toEpochMilli()!=due || wake.event.start.toInstant().toEpochMilli()!=intent.getLongExtra("start",0) ||
+            wake.event.lesson.course!=intent.getStringExtra("course") || wake.event.start.toInstant().toEpochMilli()<=now) return
+        c.consumeDay(wake.day.toString())
+        WakeService.ring(c,wake)
+    }
+    private fun notifyClass(context: Context, intent: Intent, schedule: Schedule) {
         if (!context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).getBoolean("reminders_enabled", true)) return
         if (!notificationsAllowed(context)) return
         val start = intent.getLongExtra("start", 0L)
@@ -111,7 +153,9 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         val manager = context.getSystemService(NotificationManager::class.java)
         manager.createNotificationChannel(NotificationChannel(CHANNEL, "Class reminders", NotificationManager.IMPORTANCE_DEFAULT))
         val target = ClassTarget(start/1000,intent.getStringExtra("course") ?: return)
-        val event = target.resolve(cachedSchedule(context) ?: return) ?: return
+        val due = start-context.getSharedPreferences("MainActivity",0).getInt("reminder_minutes",10)*60000L
+        if (intent.getLongExtra("due",due)!=due || schedule.quiet(Instant.ofEpochMilli(due))) return
+        val event = target.resolve(schedule) ?: return
         val time = event.start.format(DateTimeFormatter.ofPattern("HH:mm"))
         val open = PendingIntent.getActivity(context, 0, classIntent(context,target), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val course = event.lesson.course

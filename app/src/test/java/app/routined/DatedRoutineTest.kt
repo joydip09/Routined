@@ -36,6 +36,24 @@ class DatedRoutineTest {
     private val add = "| 2027-01-03 | makeup | 09:00 | 10:00 | A | AA | Lab |"
     private fun parse(vararg rows:String) = RoutineParser.parse(base+header+rows.joinToString("\n"))
     private val now = Instant.parse("2027-01-03T06:00:00Z")
+    private fun vacation(settings:String) = RoutineParser.parse(base.replace("## Courses", "$settings\n\n## Courses").replace("\n\n| vacation_start", "\n| vacation_start") + header + move + "\n" + add)
+    @Test fun `vacation overrides room and makeup and jumps over long closures`() {
+        val s=vacation("| vacation_start | 2027-01-03 |\n| vacation_end | 2027-02-07 |")
+        assertTrue(ScheduleTimeline.at(s,now).today.isEmpty())
+        assertEquals(LocalDate.parse("2027-02-14"),ScheduleTimeline.at(s,now).next!!.start.toLocalDate())
+        assertEquals(Instant.parse("2027-02-14T07:50:00Z"),ReminderPlanner.plan(s,now,10).first().fireAt)
+        assertEquals("A",WidgetPresenter.build(s,now).courseCode)
+    }
+    @Test fun `single day vacation suppresses previous evening trigger`() {
+        val s=vacation("| vacation_start | 2027-01-02 |\n| vacation_end | 2027-01-02 |")
+        assertEquals(Instant.parse("2027-01-03T00:00:00Z"),ReminderPlanner.plan(s,now.minusSeconds(86400),540).first().fireAt)
+    }
+    @Test fun `vacation dates must form an ordered pair`() {
+        for (tail in listOf("", "\n| vacation_end | oops |", "\n| vacation_end | 2027-01-01 |")) {
+            val error=assertThrows(IllegalArgumentException::class.java){ vacation("| vacation_start | 2027-01-03 |$tail") }
+            assertTrue(error.message.orEmpty().contains("Line"))
+        }
+    }
     @Test fun `local cancellation moves the timer widget and alert but not next week`() {
         val original = parse(move,add)
         val active = now.plusSeconds(7500)

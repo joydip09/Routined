@@ -67,7 +67,7 @@ private fun count(n:Int) = if(n==1) "1 class" else "$n classes"
 @Composable
 fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Long?,appearance:AppearanceSettings,
     target:ClassTarget?, consumeTarget:()->Unit,
-    setCanceled:(ClassTarget,Boolean)->Unit,
+    setCanceled:(ClassTarget,Boolean)->Unit,resumed:Boolean,
     onAppearance:(AppearanceSettings)->Unit,reminderSettings:ReminderSettings,onRemindersChanged:(Boolean,Int)->Unit,
     onAllowNotifications:()->Unit,onNotificationSettings:()->Unit,onExactAlarmSettings:()->Unit,onChoose:()->Unit,onRefresh:()->Unit) {
     var dest by rememberSaveable { mutableStateOf(Destination.TODAY) }
@@ -86,7 +86,22 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
     val linkedEvent=linked?.let { link -> schedule?.let { link.resolve(it) } }
     val states=rememberSaveableStateHolder()
     var now by remember { mutableStateOf(Instant.now()) }
-    LaunchedEffect(Unit) { while(true) { now=Instant.now(); delay(10000) } }
+    LaunchedEffect(resumed,dest,schedule) {
+        if (!resumed) return@LaunchedEffect
+        now=Instant.now()
+        if (schedule==null || dest==Destination.DIRECTORY) return@LaunchedEffect
+        while(true) {
+            val local=now.atZone(schedule.timezone)
+            val nextMinute=60000L-now.toEpochMilli().mod(60000L)
+            val wait=when {
+                dest==Destination.ROUTINE -> Duration.between(now,local.toLocalDate().plusDays(1).atStartOfDay(schedule.timezone)).toMillis()
+                dest==Destination.TODAY && ScheduleTimeline.at(schedule,now).current!=null -> minOf(nextMinute,10000L)
+                else -> nextMinute
+            }
+            delay(wait.coerceAtLeast(1L)); now=Instant.now()
+        }
+    }
+    val wake=alarmUi(schedule,now,resumed,reminderSettings.exactAllowed)
     val timeline=remember(schedule,now){ schedule?.let { ScheduleTimeline.at(it,now) } }
     val failed=status.startsWith("Sync failed") || status.startsWith("Unable")
     BackHandler(dest!=Destination.TODAY && selected==null){ dest=Destination.TODAY }
@@ -119,7 +134,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
                     }
                 }
                 states.SaveableStateProvider(dest.name) {
-                    if(dest==Destination.SETTINGS) SettingsScreen(schedule,status,sourceName,lastSync,appearance,onAppearance,reminderSettings,onRemindersChanged,onAllowNotifications,onNotificationSettings,onExactAlarmSettings,onChoose,onRefresh,now)
+                    if(dest==Destination.SETTINGS) SettingsScreen(schedule,status,sourceName,lastSync,appearance,onAppearance,reminderSettings,onRemindersChanged,onAllowNotifications,onNotificationSettings,onExactAlarmSettings,onChoose,onRefresh,now,wake)
                     else if(schedule==null || timeline==null) Column(Modifier.verticalScroll(rememberScrollState())) {
                         Panel {
                             Glyph(R.drawable.ic_week,size=42,tint=colors.primary)
@@ -129,7 +144,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
                             if(failed && sourceName!=null) OutlinedButton(onRefresh){ Text("Retry") }
                         }
                     } else when(dest) {
-                        Destination.TODAY -> TodayScreen(schedule,timeline,now,status.takeIf { failed },onRefresh,openEvent,setCanceled)
+                        Destination.TODAY -> TodayScreen(schedule,timeline,now,status.takeIf { failed },onRefresh,openEvent,setCanceled,wake.next)
                         Destination.ROUTINE -> RoutineScreen(schedule,now,open,openEvent,setCanceled)
                         Destination.DIRECTORY -> DirectoryScreen(schedule,open)
                         else -> Unit
@@ -179,12 +194,14 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
     }
 }
 
-@Composable private fun TodayScreen(schedule:Schedule,t:Timeline,now:Instant,error:String?,retry:()->Unit,open:(ClassOccurrence)->Unit,setCanceled:(ClassTarget,Boolean)->Unit) {
+@Composable private fun TodayScreen(schedule:Schedule,t:Timeline,now:Instant,error:String?,retry:()->Unit,open:(ClassOccurrence)->Unit,setCanceled:(ClassTarget,Boolean)->Unit,wake:Wake?) {
     val focused=t.current ?: t.next
     LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
         if(error!=null) item { Surface(shape=round,color=colors.errorContainer) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) { Text(error); TextButton(retry){ Text("Retry") } }
         } }
+        if(schedule.quiet(now)) item { Info(R.drawable.ic_week,"Vacation through ${schedule.vacation?.endInclusive}") }
+        if(wake!=null) item { Info(R.drawable.ic_bell,wake.label()) }
         if(focused!=null) item {
             val onBreak = t.current == null && focused in t.today && t.today.any { !now.isBefore(it.end.toInstant()) }
             Hero(focused,t.current!=null,onBreak,now,open)
@@ -259,7 +276,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
     val day=if(pick==0) local else DayOfWeek.of(pick)
     val today=now.atZone(schedule.timezone).toLocalDate()
     val date=today.plusDays(((day.value-local.value+7)%7).toLong())
-    val changed=date in schedule.overrides
+    val changed=date in schedule.overrides || schedule.onVacation(date)
     val classes=if(changed) schedule.lessonsOn(date) else schedule.classes.filter { it.day==day }.sortedBy { it.start }
     val days=listOf(DayOfWeek.SUNDAY)+DayOfWeek.entries.dropLast(1)
     Column(verticalArrangement=gap) {
@@ -269,7 +286,8 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
                     Surface(onClick={ pick=if(d==local) 0 else d.value },modifier=Modifier.weight(1f).semantics { selected=chosen; contentDescription=d.title() },shape=RoundedCornerShape(16.dp),color=if(chosen) colors.primary else colors.surfaceContainer) {
                         Column(Modifier.padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
                             Text(d.title().take(2),style=type.labelLarge,fontWeight=FontWeight.Bold)
-                            Box(Modifier.size(5.dp).background(if(schedule.classes.any { it.day==d }) LocalContentColor.current else Color.Transparent,CircleShape))
+                            val tabDate=today.plusDays(((d.value-local.value+7)%7).toLong())
+                            Box(Modifier.size(5.dp).background(if(schedule.lessonsOn(tabDate).isNotEmpty()) LocalContentColor.current else Color.Transparent,CircleShape))
                         }
                     }
                 }
@@ -281,7 +299,8 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
                     if(day!=local) TextButton({pick=0}){Text("Today")}
                     Text(count(classes.size),style=type.labelMedium,color=colors.onSurfaceVariant)
                 } }
-                if(changed) item { Info(R.drawable.ic_week,"Changes for ${date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))} only") }
+                if(schedule.onVacation(date)) item { Info(R.drawable.ic_week,"Vacation through ${schedule.vacation?.endInclusive}") }
+                else if(changed) item { Info(R.drawable.ic_week,"Changes for ${date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))} only") }
                 if(classes.isEmpty()) item { Empty("Day off",if(changed) "No classes on this date." else "No weekly classes on ${day.title()}.") }
                 items(classes) { lesson -> LessonRow(lesson,{
                     val event=ScheduleTimeline.onDate(schedule,date).firstOrNull { it.lesson==lesson }
@@ -333,7 +352,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
 }
 
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun Options(values:List<String>,current:String,choose:(String)->Unit) {
+@Composable internal fun Options(values:List<String>,current:String,choose:(String)->Unit) {
     FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
         values.forEach { option ->
             FilterChip(selected=option==current,onClick={choose(option)},shape=CircleShape,label={Text(option)},
@@ -349,7 +368,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun SettingsScreen(schedule:Schedule?,status:String,sourceName:String?,lastSync:Long?,appearance:AppearanceSettings,
-    change:(AppearanceSettings)->Unit,r:ReminderSettings,remind:(Boolean,Int)->Unit,allow:()->Unit,notifications:()->Unit,exact:()->Unit,choose:()->Unit,refresh:()->Unit,now:Instant) {
+    change:(AppearanceSettings)->Unit,r:ReminderSettings,remind:(Boolean,Int)->Unit,allow:()->Unit,notifications:()->Unit,exact:()->Unit,choose:()->Unit,refresh:()->Unit,now:Instant,wake:AlarmUi) {
     val context=LocalContext.current
     LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
         item { Group(R.drawable.ic_file,"Routine file") {
@@ -397,6 +416,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
                 Text("Android may delay reminders and widget updates.",color=colors.error); TextButton(exact){Text("Allow precise alarms")}
             }
         } }
+        item { Group(R.drawable.ic_bell,"First class alarm") { WakeControls(wake,r.exactAllowed,allow,notifications,exact) } }
         item { Group(R.drawable.ic_tiles,"Home screen") {
             Text("Long-press an empty spot on your home screen. Choose Widgets, then Routined.",style=type.bodyMedium)
             Text("Strip 4×1   ·   Details 4×2   ·   Studio 3×2   ·   Compact 2×2",style=type.bodySmall,color=colors.onSurfaceVariant)

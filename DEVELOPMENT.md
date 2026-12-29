@@ -1,6 +1,6 @@
 # Development handoff
 
-**Current: 0.4.1.** See [release notes and upgrade guidance](docs/RELEASE-0.4.1.md), [verification](docs/TESTING.md) and [remaining work](TODO.md). `tools/icons.py` regenerates the original vector artwork; `tools/check_ui.py` checks resource and UI wiring. Neither is needed for an ordinary Gradle build.
+**[Routined 0.5.0](docs/RELEASE-0.5.0.md).** See [alarm behavior](docs/PLAN-0.5.0.md), [previous release](docs/RELEASE-0.4.1.md), [verification](docs/TESTING.md) and [remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
 
 ## Current state
 
@@ -10,7 +10,7 @@ Routined is personal and local-first. On 0.2.0-dev the user confirmed a real rem
 
 1. Read README.md for use and build instructions, FORMAT.md for the Markdown contract, DESIGN.md for behavior and decisions, and TODO.md for unfinished work.
 2. Install a compatible Android SDK and JDK, and configure the SDK using Android's normal local configuration. Do not commit machine-specific configuration or signing keys.
-3. Run `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug :app:assembleRelease`. The unsigned release APK and debug APK are under the app module's generated build outputs. `assembleRelease` does **not** configure a release signing key.
+3. Run `./gradlew :app:testDebugUnitTest :app:lintDebug :app:assembleDebug`. Do not build or sign a release until separately authorized. Use the isolated package for device work.
 4. Test on an authorized physical Android phone. Never assume an APK build proves reminder delivery, widget rendering, reboot behavior or startup performance.
 
 The release key is external to Git (PKCS12, alias `routined`). Align before signing. Run `apksigner sign --ks "$KEYSTORE" --ks-key-alias routined --out "$APK" "$ALIGNED"` and enter the password at the prompt. Run `apksigner verify --verbose --print-certs "$APK"` and compare the certificate to the previous release. Keep the old debug-key-compatible APK separate. Never commit keys, passwords, real routine files or contacts.
@@ -22,7 +22,8 @@ The release key is external to Git (PKCS12, alias `routined`). Align before sign
 - `MainActivity.kt`: document picker, persistable access, serialized source reads, atomic last-valid snapshot, preference handling and sync state. `SyncRequestGate.kt` prevents an obsolete request from committing after a newer one begins.
 - `ScheduleViews.kt` and `Theme.kt`: Compose screens, navigation, course/faculty and class details, source/reminder settings, light/dark/accent themes.
 - `RoutineWidget.kt` and `WidgetPresenter.kt`: four Glance providers, shared rendering, theme and display summaries. Static widget-picker preview assets are in the drawable resources; their sample content is fictional.
-- `RoutineAlarms.kt`: AlarmManager reconciliation, notification delivery, widget-boundary updates and relevant system-broadcast handling.
+- `RoutineAlarms.kt`: incremental reminder, widget and first-class registrations, delivery checks and recovery broadcasts.
+- `WakePlanner.kt`: earliest eligible session, snooze, skip and vacation rules. `WakeSettings.kt` and `WakeControls.kt`: preferences, permissions, sound picker and alarm status. `WakeService.kt`: alarm playback, controls and lock-screen activity.
 - `app/src/test`: local JVM tests for the parser, schedule calculation, reminder planning and widget summary.
 
 ## Data and refresh
@@ -32,6 +33,8 @@ The selected Markdown document is authoritative. On selection, app resume or man
 The snapshot is currently the raw validated Markdown, not a Room database. Appearance, source and reminder preferences currently use Android shared preferences, not DataStore. Preserve these facts when changing the design or doing migrations; avoid deleting user state or claiming a migration has occurred.
 
 ## Scheduling and permissions
+
+The optional first-class wake-up uses `setAlarmClock`, not the reminder fallback. Require precise access and enabled alarm notifications. On Android 14+ check full-screen access separately. The media playback foreground service owns audio, vibration and the bounded wake lock. The `wake` preferences hold consumed class dates and a possible snooze. `scheduled_alarms` stores registration signatures; handle recovery broadcasts even when these match.
 
 Reminders default to 10 minutes before a class and offer several lead times. Android notification permission and precise-alarm access are separate. When a valid routine exists and reminders are enabled, a one-time in-app explanation appears if either access is missing; it links to the relevant permission prompt or settings and can be dismissed. Settings retains manual controls. Notification status also checks whether the class-reminders channel is blocked. Without precise-alarm access, alarms use an inexact fallback and may be late. A notification that arrives after the class start is discarded. Alarms are reconciled after source/settings changes and on relevant broadcasts. An isolated phone test delivered one synthetic exact reminder; reboot, inexact fallback, permission transitions, OEM battery restrictions and sustained reliability need further tests.
 
@@ -55,6 +58,8 @@ With one authorized phone connected, run:
 ```
 
 This installs and removes a **separate** `app.routined.integration` test app. Do not run it if that application ID contains data you want to keep: the test writes and deletes its own private fixture and preferences. It does not use the personal app's routine. It grants notification/exact-alarm access to the test package, creates a silent test channel, waits for a synthetic 10-minute-lead reminder, checks the rebuild and disable flow, and renders all four Glance layouts from fictional data. It may take around two minutes. Glance rendering does not prove that a particular launcher refreshes widgets at class boundaries. Check the Android test report for failures; preserve the distinction between this isolated debug test and the signed release build.
+
+`WakeDeviceTest` checks independent scheduling, unchanged and room-only edits, vacation changes, reminder lead changes and skipped dates. `WakeDeliveryDeviceTest` leaves expired vacation rows in the fixture, waits for an actual OS trigger and checks that the foreground alarm stays active. It uses a silent WAV and disabled vibration to exercise Snooze, disabling, preview dismissal and preview timeout. A silent test does not measure sound, vibration or locked-device behavior.
 
 ## Verification and privacy checklist
 

@@ -13,7 +13,8 @@ object ReminderPlanner {
             // Keep at least one alarm even when the next class follows a long closure.
             if (result.isNotEmpty() && event.start.toLocalDate() > horizon) break
             val start = event.start.toInstant()
-            result += PlannedReminder(event.lesson,start,start.minusSeconds(minutes * 60L))
+            val trigger = start.minusSeconds(minutes * 60L)
+            if (!schedule.quiet(trigger)) result += PlannedReminder(event.lesson,start,trigger)
         }
         return result
     }

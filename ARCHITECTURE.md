@@ -26,12 +26,18 @@ Read and parse off the main thread. On successful refresh, replace the valid sna
 
 A file provider may not signal changes reliably in the background. Refresh on document selection, app launch/resume and manual request; only add background refresh after verifying provider and OS behavior. State clearly that the widget and reminders can lag behind an external edit until a successful refresh.
 
-## Schedule semantics to settle
+## 0.5.0 scheduling
+
+`Schedule.lessonsOn` masks vacation dates before returning any weekly or dated classes. The timeline jumps past long vacations. Alert planners check the trigger date separately from the class date. The wake planner selects only the earliest session of each eligible day; stored skipped/fired dates prevent duplicates. A five-minute snooze is revalidated against that session.
+
+The scheduler reconciles per-class reminders, one first-class wake-up and one widget boundary independently. On normal refresh it reuses matching pending intents; system recovery events force re-registration. The wake service is private, holds a bounded wake lock during alarm playback and stops audio and vibration on exit. Regular reminders may use inexact delivery; first-class alarms never silently downgrade.
+
+## Schedule semantics
 
 - Explicit 24-hour times, schedule timezone and term dates are required; the term end is optional and inclusive.
 - Preserve different lecturer relations (`+`, `/`) and unresolved entries such as `X`; do not silently invent meanings.
 - v1 represents each entire class or lab as one row; it does not merge rows. An older grid must be converted explicitly.
-- Overnight or overlapping sessions are rejected. Holiday/cancellation exceptions are deferred; weekly recurrence does not imply holiday awareness.
+- Overnight or overlapping sessions are rejected. Days off, dated edits, local cancellations and inclusive vacation dates are explicit; no public holiday calendar is inferred.
 
 ## Command-line build environment
 

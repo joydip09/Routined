@@ -108,7 +108,7 @@ class MainActivity : ComponentActivity() {
                 }
                 if (loading && schedule == null) Surface(Modifier.fillMaxSize()) {}
                 else RoutinedApp(schedule = schedule, status = status, sourceName = sourceName, lastSync = lastSync,
-                    setCanceled = ::setCanceled,
+                    setCanceled = ::setCanceled, resumed = resumed,
                     target = pendingTarget, consumeTarget = { pendingTarget = null },
                     appearance = appearance, onAppearance = { updated ->
                         appearance = updated
@@ -136,8 +136,14 @@ class MainActivity : ComponentActivity() {
             }
         }
     }
+    private var resumed by mutableStateOf(false)
+    override fun onPause() {
+        resumed = false
+        super.onPause()
+    }
     override fun onResume() {
         super.onResume()
+        resumed = true
         notificationAllowed = notificationsAllowed(this)
         exactAllowed = canUseExactAlarms(this)
         maybeShowPermissionOnboarding()

@@ -22,8 +22,10 @@ Class occurrences are calculated in the schedule's IANA time zone within inclusi
 
 Target under 0.5 seconds to a usable cached dashboard, not completion of a network-backed document refresh. Measure on the physical phone with a release-like build; report cold and warm measurements separately with device, sample count and percentiles. This is a target, not a guaranteed value. Test reminders, widget and file providers on the physical device and document actual OS limitations.
 
-## Current release and remaining work
+## Current development and remaining work
 
-The app opens a v1 document, keeps an atomic last-valid Markdown snapshot, and provides Today, routine, searchable course/faculty and settings screens. After the final class ends, Today displays tomorrow's date and classes; a day with no classes remains on today. Theme settings are shared with four Glance widgets. The Today view refreshes approximately every 10 seconds while open. Four static picker previews use fictional sample data and are rendered from the same widget layouts; they do not dynamically match a user's selected theme or routine.
+Today uses a cached v1 document, switches to tomorrow after the last class, and shows the next registered wake-up. While visible it updates at minute boundaries, with a ten-second progress update during class. Pausing the activity or leaving Today stops the dashboard timer. Glance widgets use independent class boundaries and the app theme. Picker previews use fixed fictional data.
+
+The [first-class alarm](docs/PLAN-0.5.0.md) is opt-in and independent of ordinary reminders. Vacation dates override even makeup classes. The weekly directory still describes the repeating pattern, not a promise that a class runs on a particular date.
 
 Reminder and widget boundary scheduling is implemented using AlarmManager, with a default 10-minute reminder and configurable alternatives. A one-time in-app prompt explains missing notification and exact-alarm access; users can also manage access in Settings. Inexact alarms can be late, and a reminder arriving after its class starts is discarded. An isolated phone test verified a synthetic exact reminder and rendering of four widget layouts. **Reboot recovery, widget boundary updates in a launcher, permission flows and OEM background restrictions still require physical-device testing.** Room/DataStore migration, legacy-grid import, broader accessibility checks and performance benchmarking remain future work. File checks happen on resume or manual refresh, not continuously.

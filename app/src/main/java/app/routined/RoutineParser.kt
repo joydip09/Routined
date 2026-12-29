@@ -15,8 +15,12 @@ data class Lesson(val day: DayOfWeek, val start: LocalTime, val end: LocalTime, 
 data class Schedule(val timezone: ZoneId, val start: LocalDate, val end: LocalDate?, val classes: List<Lesson>,
                     val courses: Map<String, String> = emptyMap(), val faculty: Map<String, String> = emptyMap(),
                     val overrides: Map<LocalDate, List<Lesson>> = emptyMap(),
-                    val canceled: List<ClassOccurrence> = emptyList()) {
+                    val canceled: List<ClassOccurrence> = emptyList(),
+                    val vacation: ClosedRange<LocalDate>? = null) {
+    fun onVacation(date: LocalDate) = vacation?.contains(date) == true
+    fun quiet(at: Instant) = onVacation(at.atZone(timezone).toLocalDate())
     fun lessonsOn(date: LocalDate): List<Lesson> = when {
+        onVacation(date) -> emptyList()
         date < start || (end != null && date > end) -> emptyList()
         else -> overrides[date] ?: classes.filter { it.day == date.dayOfWeek }
     }
@@ -101,14 +105,24 @@ object RoutineParser {
         val holidays = settings["holidays"]?.let { row -> row.checked {
             row[1].split(',').filter { it.isNotBlank() }.map { DayOfWeek.valueOf(it.trim().uppercase()) }.toSet()
         } }.orEmpty()
-        val schedule = Schedule(zone,start,end,weekly.map { it.first }.filterNot { it.day in holidays },courses,faculty)
+        val first = settings["vacation_start"]
+        val last = settings["vacation_end"]
+        val vacation = if (first == null && last == null) null else {
+            val from = requireNotNull(first) { "Line ${last?.line}: missing vacation_start" }
+            val until = requireNotNull(last) { "Line ${from.line}: missing vacation_end" }
+            val a = from.checked { LocalDate.parse(from[1]) }
+            val b = until.checked { LocalDate.parse(until[1]).also { require(it >= a) { "Vacation ends before it starts" } } }
+            a..b
+        }
+        val schedule = Schedule(zone,start,end,weekly.map { it.first }.filterNot { it.day in holidays },courses,faculty,vacation=vacation)
         if ("changes" !in headings) return schedule
         val changes = rows("changes","date","action","start","end","course","lecturers","location")
         val byDate = changes.groupBy { r -> r.checked {
             LocalDate.parse(r[0]).also { require(it >= start && (end == null || it <= end)) { "Change outside term" } }
         } }
         return schedule.copy(overrides=byDate.mapValues { (date,entries) ->
-            val result = schedule.lessonsOn(date).toMutableList()
+            // Validate changes against the underlying week even when vacation masks them.
+            val result = schedule.classes.filter { it.day == date.dayOfWeek }.toMutableList()
             val touched = mutableSetOf<LocalTime>()
             // Apply removals first so a makeup can reuse a cancelled period in either row order.
             for (r in entries.sortedBy { it[1].equals("makeup",true) }) r.checked {

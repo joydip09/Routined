@@ -1,5 +1,18 @@
 # Testing Routined
 
+## 0.5.0 · December 29, 2026
+
+59 unit tests and 6 isolated Android 17 debug tests passed with no failures, errors or skips. Debug and release lint: 0 errors, 42 and 34 warnings respectively. UI wiring and whitespace checks passed.
+
+The [signed release](RELEASE-0.5.0.md) is non-debuggable, package `app.routined`, version code 7. Alignment and v2/v3 signature checks passed. The certificate matches the official v0.4.1 APK. The previous artifact's checksum was unchanged. The release APK was not installed or upgrade-tested on the personal phone.
+
+- **Vacation:** Inclusive dates, a single day, invalid pairs, overlapping makeups, long closures, removal and previous-evening triggers. The sample example was enabled in memory only. A phone regression reproduced a wake-up that was scheduled but stopped immediately because a past vacation start capped its duration. The fixed service stayed active after the break with both rows still present.
+- **Wake planning:** Earliest class only, cancellation and replacement, skipped or fired dates, no catch-up, makeup-only schedules, term limits, midnight, timezone and daylight-saving transitions. Snooze must still target the first class and precede its start.
+- **Phone:** A silent exact wake-up produced foreground controls. Snooze registered a new trigger; disabling cleared it. Re-enabling advanced beyond that class. Dismiss and the 15-second test timeout preserved the next real alarm. Identical and room-only changes did not reschedule alarms. Changing reminder lead time updated only reminders. Vacation insertion and removal moved and restored the wake-up.
+- **Regressions:** Actual ordinary reminder delivery, source-specific cancellation, all four widget renders and separate current/next widget taps passed in the disposable package. See [test procedure](../DEVELOPMENT.md#reproducible-physical-device-tests).
+
+**Manual checks still open:** Audible sound and vibration, full automatic ring duration, snooze re-delivery, lock screen, extended idle, reboot, permission revocation/restoration, dashboard pause/resume and real launcher transitions. Ask before rebooting or changing device-wide settings. These tests do not quantify battery savings.
+
 ## 0.4.1 · Cancellations and cached startup
 
 48 unit tests and four isolated Android 17 tests passed. Debug and release lint found no errors (34 and 26 warnings respectively). The release APK passed alignment and v2/v3 signature verification. Its signing certificate matches the v0.4.0 release. An in-place upgrade was not tested on the personal installation.
