@@ -14,7 +14,8 @@ data class Lesson(val day: DayOfWeek, val start: LocalTime, val end: LocalTime, 
 
 data class Schedule(val timezone: ZoneId, val start: LocalDate, val end: LocalDate?, val classes: List<Lesson>,
                     val courses: Map<String, String> = emptyMap(), val faculty: Map<String, String> = emptyMap(),
-                    val overrides: Map<LocalDate, List<Lesson>> = emptyMap()) {
+                    val overrides: Map<LocalDate, List<Lesson>> = emptyMap(),
+                    val canceled: List<ClassOccurrence> = emptyList()) {
     fun lessonsOn(date: LocalDate): List<Lesson> = when {
         date < start || (end != null && date > end) -> emptyList()
         else -> overrides[date] ?: classes.filter { it.day == date.dayOfWeek }

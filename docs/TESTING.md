@@ -1,5 +1,15 @@
 # Testing Routined
 
+## 0.4.1 · Cancellations and cached startup
+
+48 unit tests and four isolated Android 17 tests passed. Debug and release lint found no errors (34 and 26 warnings respectively). The release APK passed alignment and v2/v3 signature verification. Its signing certificate matches the v0.4.0 release. An in-place upgrade was not tested on the personal installation.
+
+Open an ongoing or upcoming session from Today or Routine and tap **Mark canceled**. The session is skipped on this device only. **Undo** is available until its scheduled end. The weekly Markdown file is not edited. The local decision follows the selected document, course and start instant, not a replacement file or a rescheduled start.
+
+On Android 17, an isolated two-class fixture confirmed the countdown moved to the next class, cancellation survived a cold restart, and Undo worked for ongoing and upcoming sessions. Reloading the unchanged file preserved the cached file’s inode and timestamp.
+
+For startup, an isolated release variant reported fully drawn after the cached dashboard was ready. Five force-stopped starts with a local source measured **861, 471, 473, 513, 530 ms** (median **513 ms**). After explicitly requesting Android `speed-profile` compilation, five measured **567, 471, 472, 504, 477 ms** (median **477 ms**). The 500 ms goal is not consistent, especially on first launch. These are not measurements of a full semester, a cloud provider or first-time setup.
+
 ## 0.4.0 · 2026-12-29
 
 47 unit tests and three isolated Android 17 tests passed. The delivery test used a dated room change, observed its synthetic alert 175 ms after the planned instant, opened the revised class and checked the later reminder was removed when disabled. This is one observation, not a delivery guarantee. The widget tests rendered four sizes and invoked both the current and following class actions on an inflated Details widget. All four next-only images matched the picker PNGs byte for byte.

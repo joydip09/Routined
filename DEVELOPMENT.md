@@ -1,6 +1,6 @@
 # Development handoff
 
-**Current: 0.4.0.** See [release notes and signing choices](docs/RELEASE-0.4.0.md), [verification](docs/TESTING.md) and [remaining work](TODO.md). `tools/icons.py` regenerates the original vector artwork; `tools/check_ui.py` checks resource and UI wiring. Neither is needed for an ordinary Gradle build.
+**Current: 0.4.1.** See [release notes and upgrade guidance](docs/RELEASE-0.4.1.md), [verification](docs/TESTING.md) and [remaining work](TODO.md). `tools/icons.py` regenerates the original vector artwork; `tools/check_ui.py` checks resource and UI wiring. Neither is needed for an ordinary Gradle build.
 
 ## Current state
 

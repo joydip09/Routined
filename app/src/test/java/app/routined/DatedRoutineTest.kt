@@ -36,6 +36,20 @@ class DatedRoutineTest {
     private val add = "| 2027-01-03 | makeup | 09:00 | 10:00 | A | AA | Lab |"
     private fun parse(vararg rows:String) = RoutineParser.parse(base+header+rows.joinToString("\n"))
     private val now = Instant.parse("2027-01-03T06:00:00Z")
+    @Test fun `local cancellation moves the timer widget and alert but not next week`() {
+        val original = parse(move,add)
+        val active = now.plusSeconds(7500)
+        val rows = ScheduleTimeline.at(original,active).today
+        val changed = original.withCanceled(setOf(rows[0].target(),rows[1].target()))
+        val timeline = ScheduleTimeline.at(changed,active)
+        assertNull(timeline.current)
+        assertEquals(rows[2],timeline.next)
+        assertEquals("West",WidgetPresenter.build(changed,active).location)
+        assertEquals(rows[2].start.toInstant(),ReminderPlanner.plan(changed,now,10).first().startsAt)
+        assertEquals(2,changed.lessonsOn(LocalDate.parse("2027-01-10")).size)
+        assertEquals(rows[0],ScheduleTimeline.at(original.withCanceled(emptySet()),active).current)
+        assertEquals(listOf(rows[0],rows[1]),changed.canceled)
+    }
     @Test fun `details widget shows the next room only while a class is running`() {
         val s=parse(move)
         val current=WidgetPresenter.build(s,now.plusSeconds(7500))

@@ -11,12 +11,10 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
 import android.os.Build
-import android.util.AtomicFile
 import androidx.core.app.NotificationCompat
 import androidx.core.app.NotificationManagerCompat
 import androidx.core.content.ContextCompat
 import androidx.glance.appwidget.updateAll
-import java.io.File
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.CoroutineScope
@@ -28,9 +26,7 @@ private const val WIDGET_ALARM = "app.routined.WIDGET_ALARM"
 private const val REBUILD_ALARMS = "app.routined.REBUILD_ALARMS"
 private const val CHANNEL = "class_reminders"
 
-fun cachedSchedule(context: Context): Schedule? = try {
-    RoutineParser.parse(AtomicFile(File(context.filesDir, "last-valid.md")).openRead().bufferedReader().use { it.readText() })
-} catch (_: Exception) { null }
+fun cachedSchedule(context: Context): Schedule? = RoutineCache.read(context)?.display(context)
 
 fun canUseExactAlarms(context: Context): Boolean = Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 fun notificationsAllowed(context: Context): Boolean {
@@ -100,7 +96,9 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         CoroutineScope(Dispatchers.IO).launch {
             try {
                 if (intent.action == CLASS_ALARM) notifyClass(context, intent)
-                RoutineAlarmScheduler.reconcile(context, cachedSchedule(context))
+                synchronized(RoutineAlarmScheduler) {
+                    RoutineAlarmScheduler.reconcile(context, cachedSchedule(context))
+                }
                 updateAllRoutineWidgets(context)
             } finally { pending.finish() }
         }

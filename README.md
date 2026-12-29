@@ -2,7 +2,7 @@
 
 An offline class planner for **Android 8.0+**. Keep your timetable in one Markdown file. Routined shows what’s happening now, where to go next, and how much time you have between classes. No account or server required.
 
-[Download the APK](https://github.com/joydip09/Routined/releases/latest) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.4.0.md)
+[Download the APK](https://github.com/joydip09/Routined/releases/latest) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.4.1.md)
 
 ## Install
 

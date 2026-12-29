@@ -8,7 +8,7 @@ import android.provider.Settings
 import android.net.Uri
 import android.provider.OpenableColumns
 import android.os.Bundle
-import android.util.AtomicFile
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
@@ -18,7 +18,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import java.io.File
+import androidx.core.view.doOnPreDraw
 import java.util.concurrent.Executors
 
 class MainActivity : ComponentActivity() {
@@ -31,9 +31,22 @@ class MainActivity : ComponentActivity() {
     private val worker = Executors.newSingleThreadExecutor()
     private val syncGate = SyncRequestGate()
     private var schedule by mutableStateOf<Schedule?>(null)
+    private var snapshot: RoutineSnapshot? = null
+    private var loading by mutableStateOf(true)
+    private fun show(value: RoutineSnapshot) {
+        snapshot = value
+        schedule = value.display(this)
+    }
+    private fun setCanceled(target: ClassTarget, cancel: Boolean) {
+        val current = snapshot ?: return
+        schedule = current.change(this, target, cancel)
+        if (cancel) getSystemService(android.app.NotificationManager::class.java)
+            .cancel("routined://class/${target.epochSecond}".hashCode())
+        RoutineAlarmScheduler.requestRebuild(this)
+    }
     private var status by mutableStateOf("Choose a version 1 Markdown routine to get started.")
     private var sourceName by mutableStateOf<String?>(null)
-    private var lastSync by mutableStateOf<String?>(null)
+    private var lastSync by mutableStateOf<Long?>(null)
     private var appearance by mutableStateOf(AppearanceSettings())
     private var remindersEnabled by mutableStateOf(true)
     private var reminderMinutes by mutableIntStateOf(10)
@@ -64,28 +77,38 @@ class MainActivity : ComponentActivity() {
         remindersEnabled = prefs.getBoolean("reminders_enabled", true)
         reminderMinutes = prefs.getInt("reminder_minutes", 10)
         sourceName = prefs.getString("source_name", if (sourceUri() != null) "Selected document" else null)
-        lastSync = prefs.getLong("last_sync", 0).takeIf { it > 0 }?.let(::formatSyncTime)
-        worker.execute {
-            val file = AtomicFile(File(filesDir, "last-valid.md"))
-            try {
-                val cached = file.openRead().bufferedReader().use { it.readText() }
-                val parsed = RoutineParser.parse(cached)
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed) {
-                        schedule = parsed; status = "Showing last valid routine."
+        lastSync = prefs.getLong("last_sync", 0).takeIf { it > 0 }
+        // With no provider, the snapshot file itself may have been replaced since the last activity.
+        val hasProvider = sourceUri() != null
+        val warm = RoutineCache.latest.takeIf { hasProvider }
+        if (warm != null) {
+            show(warm)
+            loading = false
+            status = "Showing last valid routine."
+        } else worker.execute {
+            val saved = RoutineCache.latest.takeIf { hasProvider } ?: RoutineCache.read(applicationContext)
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) {
+                    loading = false
+                    if (saved != null && snapshot == null) {
+                        show(saved)
+                        if (sourceUri() == null) status = "Showing last valid routine."
                         maybeShowPermissionOnboarding()
                     }
                 }
-            } catch (_: Exception) { /* no cached routine yet */ }
+            }
         }
         setContent {
+            ReportDrawnWhen { !loading && (schedule != null || status != "Checking source…") }
             RoutinedTheme(appearance) { dark ->
                 SideEffect {
                     val controller = WindowCompat.getInsetsController(window, window.decorView)
                     controller.isAppearanceLightStatusBars = !dark
                     controller.isAppearanceLightNavigationBars = !dark
                 }
-                RoutinedApp(schedule = schedule, status = status, sourceName = sourceName, lastSync = lastSync,
+                if (loading && schedule == null) Surface(Modifier.fillMaxSize()) {}
+                else RoutinedApp(schedule = schedule, status = status, sourceName = sourceName, lastSync = lastSync,
+                    setCanceled = ::setCanceled,
                     target = pendingTarget, consumeTarget = { pendingTarget = null },
                     appearance = appearance, onAppearance = { updated ->
                         appearance = updated
@@ -118,8 +141,17 @@ class MainActivity : ComponentActivity() {
         notificationAllowed = notificationsAllowed(this)
         exactAllowed = canUseExactAlarms(this)
         maybeShowPermissionOnboarding()
-        sourceUri()?.let(::refresh)
-        RoutineAlarmScheduler.requestRebuild(this)
+        // Let the cache render before starting provider I/O and alarm work.
+        val source = sourceUri()
+        window.decorView.doOnPreDraw { view ->
+            view.post {
+                if (!isDestroyed && !isFinishing) {
+                    if (source != null && source == sourceUri() && status != "Checking source…") refresh(source)
+                    RoutineAlarmScheduler.requestRebuild(applicationContext)
+                }
+            }
+        }
+        window.decorView.invalidate()
     }
     private fun maybeShowPermissionOnboarding() {
         if (showPermissionOnboarding && notificationAllowed && exactAllowed) {
@@ -151,7 +183,6 @@ class MainActivity : ComponentActivity() {
     }
     override fun onDestroy() { syncGate.invalidate(); worker.shutdown(); super.onDestroy() }
     private fun sourceUri(): Uri? = getSharedPreferences("MainActivity", MODE_PRIVATE).getString("source", null)?.let(Uri::parse)
-    private fun formatSyncTime(time: Long): String = java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM, java.text.DateFormat.SHORT).format(java.util.Date(time))
     private fun displayName(uri: Uri): String = try {
         contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
             if (cursor.moveToFirst()) cursor.getString(0) else null
@@ -183,22 +214,20 @@ class MainActivity : ComponentActivity() {
                     out.toByteArray()
                 }
                 val markdown = bytes.toString(Charsets.UTF_8)
-                val parsed = RoutineParser.parse(markdown)
+                val parsed = RoutineCache.parse(uri.toString(),markdown)
+                val changed = RoutineCache.latest != parsed
                 val committed = syncGate.commitIfCurrent(token) {
-                    val file = AtomicFile(File(filesDir, "last-valid.md"))
-                    val output = file.startWrite()
-                    try { output.write(bytes); file.finishWrite(output) } catch (e: Exception) { file.failWrite(output); throw e }
+                    if (changed) RoutineCache.save(applicationContext,parsed,bytes)
                 }
                 if (!committed) return@execute
                 val syncedAt = System.currentTimeMillis()
                 runOnUiThread {
                     if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) {
                         getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putLong("last_sync", syncedAt).putString("valid_name", name).apply()
-                        schedule = parsed; lastSync = formatSyncTime(syncedAt)
+                        show(parsed); lastSync = syncedAt
                         maybeShowPermissionOnboarding()
                         sourceName = name; status = "Source synced."
-                        refreshWidgets(applicationContext)
-                        RoutineAlarmScheduler.requestRebuild(applicationContext)
+                        if (changed) RoutineAlarmScheduler.requestRebuild(applicationContext)
                     }
                 }
             } catch (e: Exception) {
