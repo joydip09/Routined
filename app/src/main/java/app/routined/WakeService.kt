@@ -107,7 +107,14 @@ class WakeService : Service() {
         wakePrefs().edit().remove("failed").apply()
         play(options.sound?.let(Uri::parse) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM),true)
         if(options.vibrate) getSystemService(Vibrator::class.java).vibrate(VibrationEffect.createWaveform(longArrayOf(0,500,500),0),attrs)
-        if(target==null) startActivity(screen)
+        // Android normally downgrades a full-screen intent to a banner while unlocked.
+        // Use the explicit special-access grant only for the active alarm. The OS
+        // notification remains usable even if the activity launch is refused.
+        if (target == null || (fullScreenAllowed() && android.provider.Settings.canDrawOverlays(this))) {
+            try { startActivity(screen) }
+            catch (_: SecurityException) { /* Access revoked while ringing. */ }
+            catch (_: android.content.ActivityNotFoundException) { /* Notification controls remain. */ }
+        }
         return START_NOT_STICKY
     }
     private fun play(uri:Uri,retry:Boolean) {
@@ -139,6 +146,8 @@ class WakeService : Service() {
 class WakeActivity:ComponentActivity() {
     override fun onCreate(savedInstanceState:Bundle?) {
         super.onCreate(savedInstanceState)
+        if (active.value == null) { finish(); return }
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         if(Build.VERSION.SDK_INT>=27) { setShowWhenLocked(true);setTurnScreenOn(true) }
         else window.addFlags(WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         val prefs=getSharedPreferences("MainActivity",0)

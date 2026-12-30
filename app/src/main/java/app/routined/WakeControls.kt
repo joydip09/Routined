@@ -19,7 +19,7 @@ import androidx.compose.ui.semantics.semantics
 import java.time.Instant
 import java.time.format.DateTimeFormatter
 
-internal data class AlarmUi(val options:WakeOptions,val next:Wake?,val allowed:Boolean,val full:Boolean,val failed:Boolean)
+internal data class AlarmUi(val options:WakeOptions,val next:Wake?,val allowed:Boolean,val full:Boolean,val failed:Boolean,val overlay:Boolean)
 
 @Composable internal fun alarmUi(schedule:Schedule?,now:Instant,resumed:Boolean,exact:Boolean):AlarmUi {
     val c=LocalContext.current
@@ -42,7 +42,8 @@ internal data class AlarmUi(val options:WakeOptions,val next:Wake?,val allowed:B
             it.at.toEpochMilli()==state.getLong("wakeAt",0)
         }
     }
-    return AlarmUi(options,next,allowed,full,c.wakePrefs().getBoolean("failed",false))
+    val overlay=remember(resumed) { Settings.canDrawOverlays(c) }
+    return AlarmUi(options,next,allowed,full,c.wakePrefs().getBoolean("failed",false),overlay)
 }
 internal fun Wake.label():String {
     val time=at.atZone(event.start.zone).format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))
@@ -79,6 +80,18 @@ internal fun Wake.label():String {
         Text("Lock-screen popup off. Use the notification to dismiss or snooze.",style=MaterialTheme.typography.bodySmall)
         TextButton({ try { c.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:${c.packageName}"))) }
             catch (_:android.content.ActivityNotFoundException) { notifications() } }) { Text("Allow full-screen alarms") }
+    }
+    if (ui.full) {
+        val granted = ui.overlay
+        Text(if (granted) "Alarm screen enabled over other apps. Your phone stays locked."
+            else "To open the alarm screen automatically even while unlocked, allow Display over other apps. Otherwise Android may show only a notification.",
+            style=MaterialTheme.typography.bodySmall)
+        TextButton({
+            try { c.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:${c.packageName}"))) }
+            catch (_:android.content.ActivityNotFoundException) {
+                c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${c.packageName}")))
+            }
+        }) { Text(if (granted) "Manage display over other apps" else "Allow display over other apps") }
     }
     if(ui.failed) Text("The last alarm could not play. Check your alarm sound and test it.",color=MaterialTheme.colorScheme.error)
     val next=ui.next

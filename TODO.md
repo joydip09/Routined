@@ -1,5 +1,9 @@
 # Routined — everyday improvements
 
+## 0.5.1 · Alarm screen fix
+
+- [x] Open scheduled alarms automatically when locked, screen off or unlocked with permission. Retain notification controls. [Release notes](docs/RELEASE-0.5.1.md)
+
 ## 0.5.0 · Signed release build
 
 **Smart alarms, vacations & battery optimization** · [Decisions, edge cases and phone checks](docs/PLAN-0.5.0.md)

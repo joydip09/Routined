@@ -1,6 +1,6 @@
 # Development handoff
 
-**[Routined 0.5.0](docs/RELEASE-0.5.0.md).** See [alarm behavior](docs/PLAN-0.5.0.md), [previous release](docs/RELEASE-0.4.1.md), [verification](docs/TESTING.md) and [remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
+**[Routined 0.5.1](docs/RELEASE-0.5.1.md).** See [alarm behavior](docs/PLAN-0.5.0.md), [previous release](docs/RELEASE-0.5.0.md), [verification](docs/TESTING.md) and [remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
 
 ## Current state
 
@@ -60,6 +60,12 @@ With one authorized phone connected, run:
 This installs and removes a **separate** `app.routined.integration` test app. Do not run it if that application ID contains data you want to keep: the test writes and deletes its own private fixture and preferences. It does not use the personal app's routine. It grants notification/exact-alarm access to the test package, creates a silent test channel, waits for a synthetic 10-minute-lead reminder, checks the rebuild and disable flow, and renders all four Glance layouts from fictional data. It may take around two minutes. Glance rendering does not prove that a particular launcher refreshes widgets at class boundaries. Check the Android test report for failures; preserve the distinction between this isolated debug test and the signed release build.
 
 `WakeDeviceTest` checks independent scheduling, unchanged and room-only edits, vacation changes, reminder lead changes and skipped dates. `WakeDeliveryDeviceTest` leaves expired vacation rows in the fixture, waits for an actual OS trigger and checks that the foreground alarm stays active. It uses a silent WAV and disabled vibration to exercise Snooze, disabling, preview dismissal and preview timeout. A silent test does not measure sound, vibration or locked-device behavior.
+
+### Opt-in alarm screen checks (after 0.5.0)
+
+The alarm notification remains active. Android can show a banner instead of launching its full-screen intent while unlocked. With both full-screen access and **Display over other apps** enabled, the ringing service also opens the same single-task activity directly. It never dismisses keyguard. Use Settings → First class alarm to manage the grants; on some phones select Routined in the system list.
+
+With permission to interrupt the phone, add `-Pandroid.testInstrumentationRunnerArguments.class=app.routined.WakeDeliveryDeviceTest -Pandroid.testInstrumentationRunnerArguments.alarmScreen=unlocked` to the isolated test command. Run `unlocked` and `fallback` first, starting unlocked. Only with explicit consent use `locked` or `off`: both put the device to sleep and may leave it locked. The test grants or denies special access only for the disposable package. Use a scheduled trigger, not Test alarm, to verify background presentation.
 
 ## Verification and privacy checklist
 

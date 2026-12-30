@@ -1,5 +1,15 @@
 # Testing Routined
 
+## 0.5.1 · Scheduled alarm screen
+
+The [release APK](RELEASE-0.5.1.md) is non-debuggable, version code 8. Alignment and v2/v3 signature verification passed. Its signer matches v0.5.0. Release lint: 36 warnings, no errors. The checks below used the isolated debug package, not an in-place release upgrade.
+
+On Android 17 the original scheduled alarm posted a notification with full-screen access granted but did not focus the alarm screen while unlocked. The foreground preview was not an equivalent test. The original screen-off failure was reported by the user; the exact system decision was not captured.
+
+With both full-screen and display-over-other-apps access, three silent scheduled trials passed: unlocked on Home, locked with the display lit, and locked with the display off. Before delivery the test checked display and lock state. After delivery it checked an interactive display, focused `WakeActivity`, active notification and retained keyguard where applicable. Notification Dismiss closed both. With both grants denied, a separate unlocked trial verified the notification fallback. No notification tap was used to open the screen.
+
+59 unit and 6 standard isolated device tests passed; debug lint had 39 warnings and no errors. These trials do not measure audible playback, overnight idle or behavior on other devices.
+
 ## 0.5.0 · December 29, 2026
 
 59 unit tests and 6 isolated Android 17 debug tests passed with no failures, errors or skips. Debug and release lint: 0 errors, 42 and 34 warnings respectively. UI wiring and whitespace checks passed.

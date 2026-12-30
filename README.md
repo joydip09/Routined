@@ -2,7 +2,7 @@
 
 An offline class planner for **Android 8.0+**. Keep your timetable in one Markdown file. Routined shows what’s happening now, where to go next, and how much time you have between classes. No account or server required.
 
-[Download the APK](https://github.com/joydip09/Routined/releases/latest) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.5.0.md)
+[Download the APK](https://github.com/joydip09/Routined/releases/latest) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.5.1.md)
 
 ## Install
 
@@ -12,6 +12,10 @@ An offline class planner for **Android 8.0+**. Keep your timetable in one Markdo
 4. Open Routined, tap **Choose routine**, and select the file.
 
 > **Coming from a debug-signed test build?** Back up your Markdown file and note your settings before uninstalling it. The release APK uses a different signing key. After installing, select your file again and restore your widgets.
+
+## Alarm screen fix in 0.5.1
+
+For automatic full-screen alarms while locked or using another app, open **Settings → First class alarm** and allow **Full-screen alarms** and **Display over other apps**. The phone stays locked, and the notification remains available even if Android blocks the alarm screen.
 
 ## New in 0.5.0
 

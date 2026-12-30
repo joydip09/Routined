@@ -28,6 +28,18 @@ class WakeDeliveryDeviceTest {
         require(c.packageName.endsWith(".integration"))
         if(Build.VERSION.SDK_INT>=33) inst.uiAutomation.grantRuntimePermission(c.packageName,Manifest.permission.POST_NOTIFICATIONS)
         android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand("cmd appops set --uid ${c.packageName} SCHEDULE_EXACT_ALARM allow")).use { it.readBytes() }
+        // Device-state tests are opt-in. Never put the phone to sleep in the normal suite.
+        val mode=InstrumentationRegistry.getArguments().getString("alarmScreen","normal")
+        require(mode in setOf("normal","unlocked","off","locked","fallback"))
+        fun shell(cmd:String) = android.os.ParcelFileDescriptor.AutoCloseInputStream(inst.uiAutomation.executeShellCommand(cmd)).use { String(it.readBytes()) }
+        val power=c.getSystemService(android.os.PowerManager::class.java)
+        val keyguard=c.getSystemService(android.app.KeyguardManager::class.java)
+        if(mode!="normal") {
+            val access=if(mode=="fallback") "deny" else "allow"
+            shell("cmd appops set --uid ${c.packageName} USE_FULL_SCREEN_INTENT $access")
+            shell("cmd appops set ${c.packageName} SYSTEM_ALERT_WINDOW $access")
+            shell("input keyevent KEYCODE_HOME")
+        }
         c.ensureAlarmChannel()
         val silent=File(c.filesDir,"silence.wav")
         val wav=ByteBuffer.allocate(16044).order(ByteOrder.LITTLE_ENDIAN)
@@ -70,12 +82,38 @@ class WakeDeliveryDeviceTest {
             prefs.edit().clear().putString("sound",Uri.fromFile(silent).toString()).putBoolean("vibrate",false).putBoolean("enabled",true).commit()
             RoutineAlarmScheduler.requestRebuild(c)
             waitFor("not scheduled") { alarms.getLong("wakeAt",0)==due.toEpochMilli() }
+            if(mode=="off" || mode=="locked") {
+                shell("input keyevent KEYCODE_SLEEP")
+                waitFor("not asleep and locked") { !power.isInteractive && keyguard.isKeyguardLocked }
+            }
+            if(mode!="normal") {
+                val remaining=due.toEpochMilli()-System.currentTimeMillis()-3000L
+                if(remaining>0) Thread.sleep(remaining)
+                if(mode=="locked") {
+                    shell("input keyevent KEYCODE_WAKEUP")
+                    waitFor("lock screen did not light",2) { power.isInteractive }
+                }
+                assertEquals("pre-alarm display",mode!="off",power.isInteractive)
+                assertEquals("pre-alarm lock",mode=="locked" || mode=="off",keyguard.isKeyguardLocked)
+            }
             waitFor("alarm date not consumed",95) { date.toString() in c.wakeOptions().consumed }
             waitFor("no foreground alarm after vacation") { notice()!=null }
             Thread.sleep(1000)
             assertNotNull("expired vacation stopped ringing",notice())
             assertTrue(c.wakeOptions().consumed.contains(date.toString()))
             assertTrue(Instant.now()>=due)
+            if(mode!="normal") {
+                fun visible()=power.isInteractive && shell("dumpsys window displays").lineSequence().any {
+                    it.contains("mCurrentFocus=") && it.contains(c.packageName) && it.contains("WakeActivity")
+                }
+                if(mode=="fallback") assertFalse(visible()) else {
+                    waitFor("$mode: notification present but no focused alarm; interactive=${power.isInteractive}, full=${c.fullScreenAllowed()}") { visible() }
+                    if(mode=="locked" || mode=="off") assertTrue(keyguard.isKeyguardLocked)
+                }
+                notice()!!.actions.first { it.title.toString()=="Dismiss" }.actionIntent.send()
+                waitFor("alarm failed to close") { notice()==null && !visible() }
+                return
+            }
             val snooze=notice()!!.actions.first { it.title.toString().contains("Snooze") }
             snooze.actionIntent.send()
             waitFor("no snooze") { notice()==null && c.wakeOptions().snooze!=null && alarms.getLong("wakeAt",0)==c.wakeOptions().snooze?.at?.toEpochMilli() }
