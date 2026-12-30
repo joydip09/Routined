@@ -20,7 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.core.view.WindowCompat
 import java.util.concurrent.Executors
 
-internal data class Preview(val plan:Plan,val preferences:Portable?,val message:String,val migration:Boolean=false)
+internal data class Preview(val plan:Plan,val preferences:Portable?,val message:String,val migration:Boolean=false,val study:Study=Study(),val twelve:Boolean?=null)
 
 class MainActivity:ComponentActivity() {
     private val worker=Executors.newSingleThreadExecutor()
@@ -41,6 +41,17 @@ class MainActivity:ComponentActivity() {
     private var reminders by mutableStateOf(true)
     private var lead by mutableIntStateOf(10)
     internal val plan get()=saved?.plan
+    internal val twelve get()=saved?.twelve ?: false
+    internal val study get()=saved?.study ?: Study()
+    internal var noteTarget by mutableStateOf<String?>(null)
+    internal fun changeStudy(value:Study,clock:Boolean=twelve,after:()->Unit={}) {
+        val before=saved ?: return
+        task({ synchronized(RoutineAlarmScheduler) {
+            PlannerStore.db(this).changeStudy(before,value,clock).also {
+                if(before.study.notes!=value.notes || before.twelve!=clock) RoutineAlarmScheduler.requestRebuild(this)
+            }
+        } }) { saved=it;after() }
+    }
     internal val step get()=saved?.revision?.step ?: 0
     internal val hasLegacy get()=legacy!=null
     internal var route by mutableStateOf("")
@@ -69,7 +80,7 @@ class MainActivity:ComponentActivity() {
         task({
             val s=PlannerStore.load(this)
             val old=if(s==null) RoutineCache.read(this) else null
-            Triple(s,old,s?.plan?.schedule() ?: old?.display(this))
+            Triple(s,old,s?.plan?.withHistory(s.study,java.time.Instant.now()) ?: old?.display(this))
         }) { (s,old,data) ->
             saved=s;legacy=old;schedule=data;prefs()
             if(data==null && java.io.File(filesDir,"last-valid.md").exists()) message="The old cache could not be read. Import a working copy or restore a backup. The original file is unchanged."
@@ -78,9 +89,10 @@ class MainActivity:ComponentActivity() {
     }
     internal fun save(value:Plan,next:Int=step,options:Portable?=null,after:()->Unit={ route="" }) {
         val expected=saved?.revision?.number ?: 0L
+        val incoming=preview
         task({
-            val schedule=value.schedule()
-            PlannerStore.save(applicationContext,value,expected,options,next) to schedule
+            val updated=PlannerStore.save(applicationContext,value,expected,options,next,incoming?.study,incoming?.twelve)
+            updated to updated.plan.withHistory(updated.study,java.time.Instant.now())
         }) { (s,data) ->
             saved=s;legacy=null;schedule=data;preview=null;prefs();after()
         }
@@ -110,9 +122,9 @@ class MainActivity:ComponentActivity() {
         task({
             val text=requireNotNull(contentResolver.openInputStream(uri)) { "Cannot open this document" }.bufferedReader().use { reader->
                 val buf=CharArray(8192)
-                buildString { while(true) { val n=reader.read(buf);if(n<0) break;require(length+n<=4_000_000) { "Document too large" };append(buf,0,n) } }
+                buildString { while(true) { val n=reader.read(buf);if(n<0) break;require(length+n<=12_000_000) { "Document too large" };append(buf,0,n) } }
             }
-            if(restore) Transfer.restore(text).let { Preview(it.routine,it.preferences,"Restores appearance, reminder and alarm settings. Check permissions and choose a sound again. No active snoozes will be restored.") }
+            if(restore) Transfer.readArchive(text).let { Preview(it.routine,it.preferences,"${it.study.rows.size} history records · ${it.study.notes.size} notes. Check permissions and choose a sound again. Active snoozes are not restored.",study=it.study,twelve=it.twelve) }
             else Preview(Transfer.markdown(text),null,"Imports a local copy only. Changes to the file will not sync.")
         }) { preview=it }
     }
@@ -120,7 +132,7 @@ class MainActivity:ComponentActivity() {
         if(uri==null) return
         val p=plan ?: return
         task({
-            val data=when(kind) { "backup"->Transfer.backup(Backup(1,p,portable()));"classic"->Transfer.classic(p);else->Transfer.share(p) }
+            val data=when(kind) { "backup"->Transfer.archive(Archive(2,p,portable(),study,twelve));"classic"->Transfer.classic(p);else->Transfer.share(p) }
             requireNotNull(contentResolver.openOutputStream(uri,"wt")) { "Cannot write document" }.use { it.write(data.toByteArray()) }
         }) { message="Export saved." }
     }
@@ -136,7 +148,7 @@ class MainActivity:ComponentActivity() {
     private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()) {
         notificationAllowed=notificationsAllowed(this);RoutineAlarmScheduler.requestRebuild(this)
     }
-    private fun allow() {
+    internal fun allow() {
         if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
             permission.launch(Manifest.permission.POST_NOTIFICATIONS) else notificationSettings()
     }
@@ -154,7 +166,7 @@ class MainActivity:ComponentActivity() {
         }
     }
     override fun onNewIntent(intent:Intent) {
-        super.onNewIntent(intent);setIntent(intent);pendingTarget=intent.classTarget()
+        super.onNewIntent(intent);setIntent(intent);pendingTarget=intent.classTarget();noteTarget=intent.getStringExtra("note")
     }
     override fun onSaveInstanceState(out:Bundle) {
         out.putString("editor",route);out.putString("id",editId);out.putString("day",date);out.putInt("weekday",weekday)
@@ -162,7 +174,7 @@ class MainActivity:ComponentActivity() {
     }
     override fun onCreate(state:Bundle?) {
         super.onCreate(state)
-        if(state==null) pendingTarget=intent.classTarget() else {
+        if(state==null) { pendingTarget=intent.classTarget();noteTarget=intent.getStringExtra("note") } else {
             route=state.getString("editor").orEmpty();editId=state.getString("id").orEmpty();date=state.getString("day").orEmpty();weekday=state.getInt("weekday",1)
         }
         prefs();load()
@@ -192,7 +204,7 @@ class MainActivity:ComponentActivity() {
                     AlertDialog(onDismissRequest={preview=null},title={Text(if(item.migration) "Use saved routine?" else "Review routine")},
                         text={Column(Modifier.verticalScroll(rememberScrollState())) {
                             Text(item.plan.summary()+"\n\n"+item.message)
-                            if(schedule!=null && !item.migration) Text("\nThis replaces the current routine and its cancellations. Back up first.",color=MaterialTheme.colorScheme.error)
+                            if(schedule!=null && !item.migration) Text("\nThis replaces your routine, cancellations, attendance, notes and personal reminders. Save a private backup first.",color=MaterialTheme.colorScheme.error)
                         }},confirmButton={TextButton({save(item.plan,0,item.preferences) { route="";prompt=!item.migration && (reminders || wakeOptions().enabled) && (!notificationAllowed || !exactAllowed) }},enabled=!busy) { Text(if(item.migration) "Use saved routine" else if(schedule!=null) "Replace routine" else "Import") }},
                         dismissButton={TextButton({preview=null}){Text("Cancel")}})
                 }

@@ -18,7 +18,7 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-internal fun awaitDetail(room: String) {
+internal fun awaitDetail(room: String,action:String="Done") {
     val ui = InstrumentationRegistry.getInstrumentation().uiAutomation
     repeat(50) {
         val root=ui.rootInActiveWindow
@@ -28,7 +28,8 @@ internal fun awaitDetail(room: String) {
             for (index in 0 until node.childCount) node.getChild(index)?.let(::visit)
         }
         root?.let(::visit)
-        if ("Done" in labels && room in labels) return
+        if (action in labels && room in labels) return
+        if(it==49 && root?.packageName=="app.routined.integration") fail("Expected $action and $room in test UI: $labels")
         Thread.sleep(150)
     }
     fail("Expected a class sheet for $room")

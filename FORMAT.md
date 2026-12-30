@@ -1,6 +1,6 @@
 # Routine import, export and backup
 
-## Standalone planner (v0.6.0)
+## Standalone planner (v0.7.0)
 
 Whole-week durations are saved as inclusive end dates. One week beginning Monday ends Sunday. Leave the end unset for an open semester. There is no separate `weeks` row.
 
@@ -8,7 +8,8 @@ Files are optional. Use **Import from Markdown** or **Restore backup** on first 
 
 - **Export Markdown v2:** A readable timetable preview followed by a fenced `routined-v2` JSON block. The block, not the preview, is authoritative. It contains `term`, `courses`, `teachers`, `slots`, `breaks` and `skips`. A dated slot can replace a weekly slot by `origin` and `original` date. Empty dates denote weekly recurrence. The block supports unassigned rooms/teachers and multiple vacation ranges. Contact fields and personal cancellations are excluded. Check names, titles and locations for private text before sharing.
 - **Classic v1:** Use the tables below for hand editing or compatibility. Export is for simple schedules with codes, teacher initials and rooms. Use v2 for richer edits. Neither Markdown format is a full personal backup.
-- **Save private backup:** Version 1 JSON contains `version`, `routine` and `preferences`. Includes contact details, archived entries, local cancellations, appearance, alert preferences and consumed wake dates. Keep the unencrypted file private. Restore resets sound to device default and excludes active snoozes and system grants. Recheck alarm access afterward. Back up before uninstalling.
+- **Save private backup:** JSON v2 retains `version`, `routine` and `preferences` and adds `study` (session records, history cutoff, notes and reminder dates) and `twelve` (display only). Version 1 imports with empty study records and 24-hour display. Neither Markdown export includes study data. Times in files remain 24-hour. Personal reminders use local date and time in the semester zone and are not class alerts.
+- **Keep backups private:** Files are unencrypted and include contacts, archived entries, cancellations, appearance, alert preferences and consumed wake dates. Restore resets sound to device default and excludes active snoozes and system grants. Recheck alarm access afterward. Back up before uninstalling.
 
 ## Routine format v1
 

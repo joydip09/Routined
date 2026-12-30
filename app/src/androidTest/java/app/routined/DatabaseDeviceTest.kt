@@ -12,6 +12,19 @@ class DatabaseDeviceTest {
         listOf(Course("A","Analysis")),listOf(Teacher("T","Taylor",phone="private")),
         listOf(Slot("a","A",1,"09:00","10:00",listOf("T"))),
         listOf(BreakPeriod(start="2027-04-10",end="2027-04-12")),listOf(Skip("a","2027-01-04")))
+    @Test fun marksAndNotesSurviveAnEditButNotReplacement() {
+        try {
+            val a=db.commit(plan,0)
+            val mark=plan.progress(Study(),Instant.parse("2026-01-06T00:00:00Z")).past.single().copy(status="Absent")
+            val study=Study(rows=listOf(mark),notes=listOf(Memo(course="A",text="Private")))
+            val b=db.changeStudy(a,study)
+            assertEquals(b,db.data().load())
+            val c=db.commit(plan.copy(slots=emptyList(),skips=emptyList()),b.revision.number)
+            assertTrue(mark in c.study.rows)
+            assertEquals(study.notes,c.study.notes)
+            assertEquals(Study(),db.commit(plan,c.revision.number,replacement=Study()).study)
+        } finally { db.clearAllTables() }
+    }
     @Test fun staleWriteAndInterruptedSavePreserveCommittedRows() {
         try {
             val first=db.commit(plan,0,step=3)

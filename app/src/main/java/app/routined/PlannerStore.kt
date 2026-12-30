@@ -13,9 +13,18 @@ class Lists {
     @TypeConverter fun decodeStaff(value:String)=Transfer.json.decodeFromString<List<String>>(value)
 }
 @Entity data class Revision(@PrimaryKey val singleton:Int=1,val number:Long,val pending:Boolean=true,val restore:String="",val step:Int=0)
-data class Saved(val plan:Plan,val revision:Revision)
+@Entity data class StudyState(@PrimaryKey val singleton:Int=1,val through:Long,val twelve:Boolean)
+data class Saved(val plan:Plan,val revision:Revision,val study:Study=Study(),val twelve:Boolean=false)
 
 @Dao abstract class PlannerDao {
+    @Query("SELECT * FROM Past ORDER BY rowid") abstract fun past():List<Past>
+    @Query("SELECT * FROM Memo ORDER BY rowid") abstract fun notes():List<Memo>
+    @Query("SELECT * FROM StudyState LIMIT 1") abstract fun state():StudyState?
+    @Insert(onConflict=OnConflictStrategy.REPLACE) abstract fun putRows(values:List<Past>)
+    @Insert(onConflict=OnConflictStrategy.REPLACE) abstract fun putState(value:StudyState)
+    @Insert abstract fun putNotes(values:List<Memo>)
+    @Query("DELETE FROM Past") abstract fun clearPast()
+    @Query("DELETE FROM Memo") abstract fun clearNotes()
     @Query("SELECT * FROM Revision LIMIT 1") abstract fun revision():Revision?
     @Query("SELECT * FROM Term LIMIT 1") abstract fun term():Term
     @Query("SELECT * FROM Course ORDER BY rowid") abstract fun courses():List<Course>
@@ -38,21 +47,47 @@ data class Saved(val plan:Plan,val revision:Revision)
     @Query("DELETE FROM Skip") abstract fun clearSkips()
     @Transaction open fun load():Saved? {
         val rev=revision() ?: return null
-        return Saved(Plan(term(),courses(),teachers(),slots(),breaks(),skips()),rev)
+        val state=state()
+        return Saved(Plan(term(),courses(),teachers(),slots(),breaks(),skips()),rev,
+            Study(past(),notes(),state?.through ?: Long.MIN_VALUE),state?.twelve ?: false)
     }
 }
 
-@Database(entities=[Term::class,Course::class,Teacher::class,Slot::class,BreakPeriod::class,Skip::class,Revision::class],version=1)
+@Database(entities=[Term::class,Course::class,Teacher::class,Slot::class,BreakPeriod::class,Skip::class,Revision::class,Past::class,Memo::class,StudyState::class],version=2,
+    autoMigrations=[AutoMigration(from=1,to=2)])
 @TypeConverters(Lists::class)
 abstract class PlannerDb:RoomDatabase() {
     abstract fun data():PlannerDao
-    // A single small semester is replaced atomically, never partially imported.
-    fun commit(p:Plan,expected:Long,restore:Portable?=null,step:Int=0):Saved {
+    private fun storeStudy(p:Plan,s:Study,twelve:Boolean,previous:Study?)=with(data()) {
+        s.validate(p)
+        require(Transfer.json.encodeToString(s).length<=8_000_000) { "Personal records too large" }
+        if(previous==null) clearPast()
+        val old=previous?.rows?.associateBy { it.key() }.orEmpty()
+        putRows(s.rows.filter { old[it.key()]!=it })
+        if(previous?.notes!=s.notes) { clearNotes();putNotes(s.notes) }
+        putState(StudyState(through=s.through,twelve=twelve))
+    }
+    fun changeStudy(before:Saved,value:Study,twelve:Boolean=before.twelve):Saved = runInTransaction(Callable {
+        val rev=requireNotNull(data().revision())
+        check(rev.number==before.revision.number) { "Routine changed. Reopen before saving." }
+        storeStudy(before.plan,value,twelve,before.study)
+        val alerts=before.study.notes!=value.notes || twelve!=before.twelve
+        data().stamp(rev.copy(number=rev.number+1,pending=rev.pending || alerts))
+        requireNotNull(data().load())
+    })
+    fun commit(p:Plan,expected:Long,restore:Portable?=null,step:Int=0,replacement:Study?=null,twelve:Boolean?=null):Saved {
         p.schedule()
         require(Transfer.json.encodeToString(p).toByteArray().size<=2_000_000) { "Routine is too large" }
         return runInTransaction(Callable {
             with(data()) {
                 check((revision()?.number ?: 0L)==expected) { "Routine changed. Reopen before saving." }
+                val before=load()
+                val old=before?.takeIf { it.plan.term.id==p.term.id && replacement==null }
+                val study=replacement ?: old?.let { prev ->
+                    if(prev.revision.step!=0 || prev.plan==p) prev.study
+                    else prev.plan.historyAfterEdit(p,prev.study,Instant.now())
+                } ?: Study()
+                storeStudy(p,study,twelve ?: before?.twelve ?: false,old?.study)
                 clearSkips();clearSlots();clearBreaks();clearCourses();clearTeachers();clearTerm()
                 insert(p.term);addCourses(p.courses);addTeachers(p.teachers);addSlots(p.slots);addBreaks(p.breaks);addSkips(p.skips)
                 stamp(Revision(number=expected+1,restore=restore?.let { Transfer.json.encodeToString(it) }.orEmpty(),step=step))
@@ -86,16 +121,16 @@ internal object PlannerStore {
             c.applyPortable(Transfer.json.decodeFromString(saved.revision.restore))
             dao.stamp(saved.revision.copy(restore=""))
         }
-        latest=saved.plan.schedule()
+        latest=saved.plan.withHistory(saved.study,Instant.now())
         return saved.copy(revision=saved.revision.copy(restore=""))
     }
     @Synchronized fun schedule(c:Context):Schedule? {
         if(load(c)==null) latest=RoutineCache.read(c)?.display(c)
         return latest
     }
-    fun save(c:Context,p:Plan,expected:Long,restore:Portable?=null,step:Int=0):Saved = synchronized(RoutineAlarmScheduler) {
+    fun save(c:Context,p:Plan,expected:Long,restore:Portable?=null,step:Int=0,replacement:Study?=null,twelve:Boolean?=null):Saved = synchronized(RoutineAlarmScheduler) {
         synchronized(this) {
-            db(c).commit(p,expected,restore,step)
+            db(c).commit(p,expected,restore,step,replacement,twelve)
             val saved=requireNotNull(load(c))
             RoutineAlarmScheduler.requestRebuild(c)
             saved

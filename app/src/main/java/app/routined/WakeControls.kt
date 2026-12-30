@@ -45,8 +45,8 @@ internal data class AlarmUi(val options:WakeOptions,val next:Wake?,val allowed:B
     val overlay=remember(resumed) { Settings.canDrawOverlays(c) }
     return AlarmUi(options,next,allowed,full,c.wakePrefs().getBoolean("failed",false),overlay)
 }
-internal fun Wake.label():String {
-    val time=at.atZone(event.start.zone).format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))
+@Composable internal fun Wake.label():String {
+    val time=at.atZone(event.start.zone).format(displayFormat())
     return "${if(snoozed) "Snoozed" else "Next alarm"} · $time"
 }
 
@@ -97,7 +97,7 @@ internal fun Wake.label():String {
     val next=ui.next
     if(next!=null) {
         Text(next.label(),style=MaterialTheme.typography.titleMedium,color=MaterialTheme.colorScheme.primary)
-        Text("${next.event.lesson.course} · ${next.event.start.format(DateTimeFormatter.ofPattern("EEE HH:mm"))} · ${next.event.start.zone.id}")
+        Text("${next.event.lesson.course} · ${next.event.start.format(displayFormat("EEE "))} · ${next.event.start.zone.id}")
         OutlinedButton({
             if(next.at>Instant.now()) { c.consumeDay(next.day.toString());RoutineAlarmScheduler.requestRebuild(c) }
         }) { Text("Skip next alarm") }

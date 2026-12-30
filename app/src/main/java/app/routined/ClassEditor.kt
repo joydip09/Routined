@@ -37,7 +37,7 @@ import java.time.*
             Week(selected,old==null){selected=it}
             if(selected.any { it in p.term.holidays }) Sub("Classes on weekly days off are saved but hidden. Use One date for a makeup.")
         }
-        Row(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
+        FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
             Clock("Start",from){from=it};Clock("End",until){until=it}
         }
         Text("Course",style=MaterialTheme.typography.titleMedium)
@@ -57,7 +57,7 @@ import java.time.*
         Input("Room or location (optional)",room){room=it}
         Input("Session type (optional)",type){type=it}
         Action("Save class",course.isNotBlank() && (dated || selected.isNotEmpty()) && until>from) {
-            if(!dated && old!=null) confirm="Update every ${old.day.dayName()} in the semester?"+
+            if(!dated && old!=null) confirm="Update the ${old.day.dayName()} series? Completed sessions keep their original attendance history."+
                 if(affected.isEmpty()) "" else "\nExisting exceptions stay linked: ${affected.joinToString()}" else save()
         }
         if(until<=from) Sub("Choose an end time after the start on the same day.")

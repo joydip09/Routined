@@ -75,7 +75,10 @@ class ReminderDeliveryDeviceTest {
         context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit().putBoolean("reminders_enabled", true).putInt("reminder_minutes", 10).commit()
         val expected = start.toInstant().minusSeconds(600)
         try {
-            PlannerStore.save(context,Transfer.markdown(markdown),0)
+            manager.createNotificationChannel(NotificationChannel("course_notes","Course notes",NotificationManager.IMPORTANCE_LOW))
+            val plan=Transfer.markdown(markdown)
+            val memo=Memo(course=plan.courses.first().id,text="Private example",due=expected.atZone(zone).toLocalDateTime().toString())
+            PlannerStore.save(context,plan,0,replacement=Study(notes=listOf(memo)))
             file.delete()
             val expectedId = "routined://class/${start.toInstant().epochSecond}"
             val alarmState = context.getSharedPreferences("scheduled_alarms", Context.MODE_PRIVATE)
@@ -98,11 +101,17 @@ class ReminderDeliveryDeviceTest {
             assertTrue("Reminder was observed too early or more than 30 seconds late: ${lag}ms", lag in 0..30_000)
             val notification = manager.activeNotifications.first { it.notification.extras.getCharSequence("android.title")?.contains("Synthetic reminder") == true }.notification
             assertTrue(notification.extras.getCharSequence("android.text").toString().contains("New Studio"))
+            val cutoff=Instant.now().plusSeconds(10)
+            while(manager.activeNotifications.none { it.tag=="posted:${memo.id}" } && Instant.now()<cutoff) Thread.sleep(100)
+            val note=manager.activeNotifications.first { it.tag=="posted:${memo.id}" }.notification
+            assertFalse(note.extras.getCharSequence("android.text").toString().contains(memo.text))
             val activity = instrumentation.startActivitySync(android.content.Intent(context,MainActivity::class.java)
                 .addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK))
             try {
                 notification.contentIntent.send()
                 awaitDetail("New Studio")
+                note.contentIntent.send()
+                awaitDetail("Private example","Save note")
             } finally { instrumentation.runOnMainSync { activity.finish() } }
             context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit().putBoolean("reminders_enabled", false).commit()
             RoutineAlarmScheduler.requestRebuild(context)

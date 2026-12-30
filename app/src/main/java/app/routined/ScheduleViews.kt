@@ -5,6 +5,9 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -71,31 +74,43 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
     onAppearance:(AppearanceSettings)->Unit,reminderSettings:ReminderSettings,onRemindersChanged:(Boolean,Int)->Unit,
     onAllowNotifications:()->Unit,onNotificationSettings:()->Unit,onExactAlarmSettings:()->Unit) {
     val planner=LocalPlanner.current
-    var dest by rememberSaveable { mutableStateOf(Destination.TODAY) }
+    val pager=rememberPagerState { Destination.entries.size }
+    val scope=rememberCoroutineScope()
+    val dest=Destination.entries[pager.settledPage]
+    fun navigate(tab:Destination) { scope.launch { pager.animateScrollToPage(tab.ordinal) } }
     var selected by remember(schedule) { mutableStateOf<Lesson?>(null) }
     var linked by remember { mutableStateOf<ClassTarget?>(null) }
     val open:(Lesson)->Unit = { linked=null; selected=it }
     val openEvent:(ClassOccurrence)->Unit = { selected=null; linked=it.target() }
     LaunchedEffect(target,schedule) {
         if(target!=null && schedule!=null) {
-            dest=Destination.TODAY
             selected=null
             linked=target
             consumeTarget()
+            if(pager.currentPage!=0) navigate(Destination.TODAY)
         }
     }
     val linkedEvent=linked?.let { link -> schedule?.let { link.resolve(it) } }
-    val states=rememberSaveableStateHolder()
+    LaunchedEffect(planner.noteTarget,planner.route) {
+        val id=planner.noteTarget ?: return@LaunchedEffect
+        if(planner.route.isNotEmpty()) return@LaunchedEffect
+        val note=planner.study.notes.firstOrNull { it.id==id }
+        if(note==null) planner.tell("This note is no longer available.") else {
+            selected=null;linked=null;pager.scrollToPage(Destination.DIRECTORY.ordinal)
+            planner.edit("note",note.course,note.id)
+        }
+        planner.noteTarget=null
+    }
     var now by remember { mutableStateOf(Instant.now()) }
     LaunchedEffect(resumed,dest,schedule) {
         if (!resumed) return@LaunchedEffect
         now=Instant.now()
-        if (schedule==null || dest==Destination.DIRECTORY) return@LaunchedEffect
+        if (schedule==null) return@LaunchedEffect
         while(true) {
             val local=now.atZone(schedule.timezone)
             val nextMinute=60000L-now.toEpochMilli().mod(60000L)
             val wait=when {
-                dest==Destination.ROUTINE -> Duration.between(now,local.toLocalDate().plusDays(1).atStartOfDay(schedule.timezone)).toMillis()
+                dest==Destination.ROUTINE || dest==Destination.DIRECTORY -> nextMinute
                 dest==Destination.TODAY && ScheduleTimeline.at(schedule,now).current!=null -> minOf(nextMinute,10000L)
                 else -> nextMinute
             }
@@ -111,17 +126,19 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
         alarms.registerOnSharedPreferenceChangeListener(listener)
         onDispose { alarms.unregisterOnSharedPreferenceChangeListener(listener) }
     }
-    BackHandler(dest!=Destination.TODAY && selected==null){ dest=Destination.TODAY }
+    BackHandler(dest!=Destination.TODAY && selected==null){ navigate(Destination.TODAY) }
     Scaffold(containerColor=colors.background,bottomBar={
         NavigationBar(containerColor=colors.surfaceContainer,tonalElevation=0.dp) {
             Destination.entries.forEach { tab ->
-                NavigationBarItem(dest==tab,{ dest=tab },icon={ Glyph(tab.icon,size=23) },
+                NavigationBarItem(dest==tab,{ navigate(tab) },icon={ Glyph(tab.icon,size=23) },
                     label={ Text(tab.label,style=type.labelMedium,fontWeight=if(dest==tab) FontWeight.Bold else FontWeight.Normal) },
                     colors=NavigationBarItemDefaults.colors(indicatorColor=colors.primary,selectedIconColor=colors.onPrimary,selectedTextColor=colors.primary))
             }
         }
     }) { inner ->
-        Box(Modifier.fillMaxSize().padding(inner).imePadding(),contentAlignment=Alignment.TopCenter) {
+        HorizontalPager(state=pager,modifier=Modifier.fillMaxSize().padding(inner).imePadding(),userScrollEnabled=planner.route.isEmpty()) { page ->
+            val dest=Destination.entries[page]
+            Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
             Column(Modifier.widthIn(max=700.dp).fillMaxSize().padding(horizontal=18.dp)) {
                 Row(Modifier.fillMaxWidth().padding(vertical=15.dp),verticalAlignment=Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) {
@@ -141,12 +158,11 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
                 if(planner.hasLegacy) {
                     FilledTonalButton({planner.migrate()},Modifier.fillMaxWidth()) {Text("Use saved routine · enable editing")}
                 }
-                states.SaveableStateProvider(dest.name) {
                     if(dest==Destination.SETTINGS) SettingsScreen(schedule,appearance,onAppearance,reminderSettings,onRemindersChanged,onAllowNotifications,onNotificationSettings,onExactAlarmSettings,now,wake)
                     else if(schedule!=null && timeline!=null) when(dest) {
                         Destination.TODAY -> TodayScreen(schedule,timeline,now,if(failed) "Schedule saved. Check alert permissions and retry updates." else null,{RoutineAlarmScheduler.requestRebuild(planner)},openEvent,setCanceled,wake.next)
                         Destination.ROUTINE -> RoutineScreen(schedule,now,open,openEvent,setCanceled)
-                        Destination.DIRECTORY -> DirectoryScreen(schedule,open)
+                        Destination.DIRECTORY -> DirectoryScreen(schedule,open,now)
                         else -> Unit
                     }
                 }
@@ -162,7 +178,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
             Text(lesson.courseName,style=type.headlineSmall,fontWeight=FontWeight.Bold)
             HorizontalDivider(color=colors.outlineVariant)
             val day=linkedEvent?.start?.format(DateTimeFormatter.ofPattern("EEE, d MMM yyyy")) ?: lesson.day.title()
-            Info(R.drawable.ic_today,"$day  ·  ${lesson.start}–${lesson.end}")
+            Info(R.drawable.ic_today,"$day  ·  ${displayTime(lesson.start)}–${displayTime(lesson.end)}")
             Info(R.drawable.ic_person,lesson.lecturers); Info(R.drawable.ic_pin,lesson.location)
             Info(R.drawable.ic_bell,when { !reminderSettings.enabled -> "Reminders off"; !reminderSettings.notificationsAllowed -> "Notifications blocked"; else -> "${reminderSettings.minutes} min before class" })
             if (linkedEvent != null && now < linkedEvent.end.toInstant()) {
@@ -174,7 +190,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
             }
             planner.plan?.slots?.find { it.id==lesson.slotId }?.let { row ->
                 if(row.type.isNotEmpty()) Text(row.type)
-                if(linkedEvent!=null && row.date.isEmpty()) OutlinedButton({
+                if(linkedEvent!=null && now<linkedEvent.end.toInstant() && row.date.isEmpty()) OutlinedButton({
                     selected=null;linked=null;planner.edit("once",row.id,linkedEvent.start.toLocalDate().toString())
                 },Modifier.fillMaxWidth()){ Text("Edit or reschedule this date") }
                 OutlinedButton({selected=null;linked=null;planner.edit("class",row.id)},Modifier.fillMaxWidth()) {
@@ -197,7 +213,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
 @Composable private fun CanceledRow(event:ClassOccurrence,setCanceled:(ClassTarget,Boolean)->Unit) {
     Surface(shape=round,color=colors.secondaryContainer) {
         Row(Modifier.fillMaxWidth().padding(horizontal=14.dp,vertical=6.dp),verticalAlignment=Alignment.CenterVertically) {
-            Text("Canceled · ${event.lesson.course}\n${event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))}",Modifier.weight(1f),style=type.labelLarge)
+            Text("Canceled · ${event.lesson.course}\n${event.start.format(displayFormat())}",Modifier.weight(1f),style=type.labelLarge)
             TextButton({setCanceled(event.target(),false)}) { Text("Undo") }
         }
     }
@@ -220,7 +236,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
             Surface(onClick={open(t.next)},shape=round,color=colors.secondaryContainer) {
                 Row(Modifier.fillMaxWidth().padding(16.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=gap) {
                     Glyph(R.drawable.ic_today); Column(Modifier.weight(1f)) {
-                        Text("Up next  ·  ${t.next.start.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))}",style=type.labelMedium)
+                        Text("Up next  ·  ${t.next.start.format(displayFormat())}",style=type.labelMedium)
                         Text(t.next.lesson.courseName,style=type.titleMedium)
                     }; Glyph(R.drawable.ic_right)
                 }
@@ -251,7 +267,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
                 Glyph(R.drawable.ic_right)
             }
             Text(l.courseName,style=type.headlineSmall,letterSpacing=(-.6).sp,fontWeight=FontWeight.Bold)
-            Text("${l.course}  ·  ${event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM"))}  ·  ${l.start}–${l.end}",style=type.labelLarge)
+            Text("${l.course}  ·  ${event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM"))}  ·  ${displayTime(l.start)}–${displayTime(l.end)}",style=type.labelLarge)
             if(live) {
                 val elapsed=Duration.between(event.start.toInstant(),now).seconds
                 val length=Duration.between(event.start,event.end).seconds.coerceAtLeast(1)
@@ -268,7 +284,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
     val detailInk=if(live) colors.onPrimaryContainer else colors.onSurfaceVariant
     Surface(onClick={open(l)},shape=round,color=if(live) colors.primaryContainer else colors.surfaceContainer, contentColor=if(live) colors.onPrimaryContainer else colors.onSurface) {
         Row(Modifier.fillMaxWidth().padding(16.dp),horizontalArrangement=gap) {
-            Column { Text(l.start.toString(),style=type.titleMedium,fontWeight=FontWeight.Bold); Text(l.end.toString(),style=type.bodySmall,color=detailInk) }
+            Column { Text(displayTime(l.start),style=type.titleMedium,fontWeight=FontWeight.Bold); Text(displayTime(l.end),style=type.bodySmall,color=detailInk) }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(4.dp)) {
                 Text(l.course+when {live -> "  ·  In progress";done -> "  ·  Finished";else -> ""},color=if(live) colors.onPrimaryContainer else colors.primary,style=type.labelMedium,fontWeight=FontWeight.Bold)
                 Text(l.courseName,style=type.titleMedium,fontWeight=FontWeight.SemiBold)
@@ -280,44 +296,60 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
 }
 
 @Composable private fun RoutineScreen(schedule:Schedule,now:Instant,open:(Lesson)->Unit,openEvent:(ClassOccurrence)->Unit,setCanceled:(ClassTarget,Boolean)->Unit) {
-    val local=now.atZone(schedule.timezone).dayOfWeek
-    var pick by rememberSaveable(schedule.timezone.id){mutableIntStateOf(0)}
     val planner=LocalPlanner.current
-    var explicit by rememberSaveable { mutableStateOf("") }
-    val day=if(explicit.isNotEmpty()) explicit.asDate().dayOfWeek else if(pick==0) local else DayOfWeek.of(pick)
+    var picked by rememberSaveable(schedule.timezone.id){mutableStateOf("")}
+    var dated by rememberSaveable { mutableStateOf(false) }
     val today=now.atZone(schedule.timezone).toLocalDate()
-    val date=if(explicit.isEmpty()) today.plusDays(((day.value-local.value+7)%7).toLong()) else explicit.asDate()
+    val date=if(picked.isEmpty()) today else picked.asDate()
+    val day=date.dayOfWeek
     val changed=date in schedule.overrides || schedule.onVacation(date)
-    val classes=schedule.lessonsOn(date)
+    val progress=report(now)
+    var review by rememberSaveable { mutableStateOf(false) }
+    if(review && progress!=null) History(progress,null){review=false}
+    val completed=progress?.past.orEmpty().filter { it.date==date.toString() }
+    val unmarked=completed.count { it.unmarked() }
+    val allUnmarked=progress?.past.orEmpty().count { it.unmarked() }
+    val classes=if(progress==null) schedule.lessonsOn(date) else ScheduleTimeline.onDate(schedule,date)
+        .filter { it.end.toInstant()>now && completed.none { past->past.slot==it.lesson.slotId } }.map { it.lesson }
     val days=listOf(DayOfWeek.SUNDAY)+DayOfWeek.entries.dropLast(1)
     Column(verticalArrangement=gap) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                 days.forEach { d ->
                     val chosen=day==d
-                    Surface(onClick={ explicit="";pick=if(d==local) 0 else d.value },modifier=Modifier.weight(1f).semantics { selected=chosen; contentDescription=d.title() },shape=RoundedCornerShape(16.dp),color=if(chosen) colors.primary else colors.surfaceContainer) {
+                    Surface(onClick={ dated=false;picked=weekDate(date,d).toString() },modifier=Modifier.weight(1f).semantics { selected=chosen; contentDescription=d.title() },shape=RoundedCornerShape(16.dp),color=if(chosen) colors.primary else colors.surfaceContainer) {
                         Column(Modifier.padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
                             Text(d.title().take(2),style=type.labelLarge,fontWeight=FontWeight.Bold)
-                            val tabDate=today.plusDays(((d.value-local.value+7)%7).toLong())
-                            Box(Modifier.size(5.dp).background(if(schedule.lessonsOn(tabDate).isNotEmpty()) LocalContentColor.current else Color.Transparent,CircleShape))
+                            val tabDate=weekDate(date,d)
+                            val hasClass=if(progress==null || tabDate>today) schedule.lessonsOn(tabDate).isNotEmpty()
+                                else progress.past.any { it.date==tabDate.toString() && !it.canceled } ||
+                                    (tabDate==today && ScheduleTimeline.onDate(schedule,today).any { it.end.toInstant()>now })
+                            Box(Modifier.size(5.dp).background(if(hasClass) LocalContentColor.current else Color.Transparent,CircleShape))
                         }
                     }
                 }
             }
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
-            PickDate("Date",date.toString()){explicit=it}
-            if(planner.plan!=null) FilledTonalButton({planner.weekday=day.value;planner.edit(if(explicit.isEmpty()) "class" else "makeup",on=date.toString())}) {Text("+ Class")}
+            PickDate("Date",date.toString()){picked=it;dated=true}
+            if(planner.plan!=null) FilledTonalButton({planner.weekday=day.value;planner.edit(if(dated) "makeup" else "class",on=date.toString())}) {Text("+ Class")}
         }
         key(date) {
             LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
                 item { Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(day.title(),Modifier.weight(1f),style=type.titleLarge,fontWeight=FontWeight.Bold)
-                    if(date!=today) TextButton({pick=0;explicit=""}){Text("Today")}
-                    Text(count(classes.size),style=type.labelMedium,color=colors.onSurfaceVariant)
+                    if(picked.isNotEmpty()) TextButton({picked="";dated=false}){Text("Today")}
+                    Text(count(classes.size+completed.count { !it.canceled }),style=type.labelMedium,color=colors.onSurfaceVariant)
                 } }
-                if(planner.plan!=null) item { TextButton({planner.edit("classes")}){ Text("Manage classes & makeups") } }
+                if(planner.plan!=null) item {
+                    Row(verticalAlignment=Alignment.CenterVertically) {
+                        TextButton({planner.edit("classes")},Modifier.weight(1f)){ Text("Manage classes & makeups") }
+                        if(progress!=null) TextButton({review=true}) {Text(if(allUnmarked>0) "Review ($allUnmarked)" else "History")}
+                    }
+                }
                 if(schedule.onVacation(date)) item { Info(R.drawable.ic_week,"Vacation through ${schedule.breakAt(date)?.endInclusive}") }
                 else if(changed) item { Info(R.drawable.ic_week,"Changes for ${date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))} only") }
-                if(classes.isEmpty()) item { Empty("Day off",if(changed) "No classes on this date." else "No weekly classes on ${day.title()}.") }
+                if(classes.isEmpty() && completed.isEmpty()) item { Empty("Day off","No classes on this date.") }
+                if(unmarked>0) item { Sub("$unmarked unmarked on this day") }
+                items(completed,key={it.slot+":"+it.date}) { AttendanceCard(it) }
                 items(classes) { lesson -> LessonRow(lesson,{
                     val event=ScheduleTimeline.onDate(schedule,date).firstOrNull { it.lesson==lesson }
                     if(event!=null) openEvent(event) else open(lesson)
@@ -329,8 +361,9 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
     }
 }
 
-@Composable private fun DirectoryScreen(schedule:Schedule,open:(Lesson)->Unit) {
+@Composable private fun DirectoryScreen(schedule:Schedule,open:(Lesson)->Unit,now:Instant) {
     val planner=LocalPlanner.current
+    val progress=report(now)
     var faculty by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var detail by remember(schedule) { mutableStateOf<String?>(null) }
@@ -351,7 +384,13 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
                 Surface(onClick={detail=e.key},shape=round,color=colors.surfaceContainer) {
                     Row(Modifier.fillMaxWidth().padding(15.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=gap) {
                         Box(Modifier.size(42.dp).background(colors.primaryContainer,CircleShape),contentAlignment=Alignment.Center){Glyph(if(faculty) R.drawable.ic_person else R.drawable.ic_book,tint=colors.onPrimaryContainer)}
-                        Column(Modifier.weight(1f)) { Text(e.key,style=type.labelMedium,color=colors.primary); Text(e.value,style=type.titleMedium) }
+                        Column(Modifier.weight(1f)) {
+                            Text(e.key,style=type.labelMedium,color=colors.primary); Text(e.value,style=type.titleMedium)
+                            if(!faculty && progress!=null) planner.plan?.courses?.find { it.label==e.key }?.let { c ->
+                                val t=progress.stats(c.id)
+                                Sub(if(t.held==0) "No classes held yet" else "${t.attended}/${t.held} attended · ${t.percent}%" + if(t.unmarked>0) " provisional · ${t.unmarked} unmarked" else "")
+                            }
+                        }
                         Glyph(R.drawable.ic_right,size=18,tint=colors.onSurfaceVariant)
                     }
                 }
@@ -363,6 +402,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
         planner.plan?.let { p ->
             val teacher=p.teachers.find { faculty && it.label==id }
             val course=p.courses.find { !faculty && it.label==id }
+            if(course!=null && progress!=null) CourseProgress(course,progress,now)
             listOfNotNull(teacher?.designation,teacher?.department,teacher?.office,teacher?.phone,teacher?.email,course?.type,course?.credits?.takeIf { it.isNotBlank() }?.let { "$it credits" }).filter { it.isNotBlank() }.forEach { Text(it) }
             TextButton({detail=null;planner.edit(if(faculty) "teacher" else "course",teacher?.id ?: course?.id.orEmpty())}){Text(if(faculty) "Edit teacher" else "Edit course")}
         }
@@ -370,7 +410,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
         Heading("Weekly schedule",count(related.size))
         related.forEach { l -> Surface(onClick={detail=null;open(l)},color=colors.surfaceContainerHighest,shape=RoundedCornerShape(16.dp)) {
             Column(Modifier.fillMaxWidth().padding(14.dp),verticalArrangement=Arrangement.spacedBy(5.dp)) {
-                Text("${l.day.title()}  ·  ${l.start}–${l.end}",style=type.titleSmall)
+                Text("${l.day.title()}  ·  ${displayTime(l.start)}–${displayTime(l.end)}",style=type.titleSmall)
                 Text(if(faculty) "${l.course} · ${l.courseName}" else l.lecturers,style=type.bodyMedium)
                 Text(l.location,style=type.bodySmall)
             }
@@ -406,6 +446,10 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
         } } }
         item { Group(R.drawable.ic_palette,"Appearance") {
             Options(listOf("System","Light","Dark"),appearance.mode){change(appearance.copy(mode=it))}
+            if(planner.plan!=null) {
+                Text("Time format",style=type.titleSmall)
+                Options(listOf("24-hour","12-hour"),if(planner.twelve) "12-hour" else "24-hour") { planner.changeStudy(planner.study,it=="12-hour") }
+            }
             Text("Color palette",style=type.titleSmall)
             FlowRow(horizontalArrangement=Arrangement.spacedBy(8.dp)) {
                 val options=if(android.os.Build.VERSION.SDK_INT>=31) listOf("System","Ocean","Violet","Forest","Coral") else listOf("Ocean","Violet","Forest","Coral")
@@ -424,7 +468,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
             if(r.enabled && r.notificationsAllowed && schedule!=null) {
                 val alert=remember(schedule,now,r.minutes) { ReminderPlanner.plan(schedule,now,r.minutes).firstOrNull() }
                 val description=if(alert==null) "No upcoming alerts" else {
-                    val time=alert.fireAt.atZone(schedule.timezone).format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))
+                    val time=alert.fireAt.atZone(schedule.timezone).format(displayFormat())
                     "Next planned alert: ${alert.lesson.course}\n$time · ${schedule.timezone.id}"
                 }
                 Info(R.drawable.ic_today,description)

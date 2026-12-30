@@ -37,7 +37,7 @@ class WakeService : Service() {
                 val event=wake.event
                 intent.putExtra("start",event.start.toEpochSecond()).putExtra("course",event.lesson.key)
                     .putExtra("title",event.lesson.courseName)
-                    .putExtra("detail","${event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))} · ${event.lesson.location}")
+                    .putExtra("detail","${event.start.format(clockFormat("EEE, d MMM · ",PlannerStore.db(c).data().state()?.twelve==true))} · ${event.lesson.location}")
             }
             try { c.startForegroundService(intent) }
             catch (_: IllegalStateException) { c.wakePrefs().edit().putBoolean("failed",true).apply() }

@@ -1,5 +1,9 @@
 # Design decisions
 
+## Attendance and navigation
+
+Routine offers inline feedback only after class ends. Leave unmarked sessions visible without blocking Today. Distinguish missing a held class from a cancellation, and make both reversible. Courses explains provisional percentages and separates attendance from semester completion. Show no percentage before the first session. Notification previews never contain note text. Horizontal paging supplements the navigation buttons; use native Compose motion for paging, feedback and progress.
+
 ## Product and visual direction
 
 Routined is Android-only and local-first. Start with an empty semester, import Markdown or restore a backup. Existing users can review and adopt their saved schedule. Each completed setup step is saved; class details and permissions can wait. Today, Routine, Courses and Settings remain the four destinations. Today prioritizes the current or next class, then the day's timeline. Material 3 surfaces and widgets share the selected theme and accent.

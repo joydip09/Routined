@@ -8,6 +8,9 @@ data class ClassOccurrence(val lesson: Lesson, val start: ZonedDateTime, val end
 data class Timeline(val today: List<ClassOccurrence>, val current: ClassOccurrence?, val next: ClassOccurrence?,
                     val displayDate: LocalDate, val displayClasses: List<ClassOccurrence>, val showingTomorrow: Boolean)
 
+internal fun weekDate(anchor:LocalDate,day:java.time.DayOfWeek) =
+    anchor.plusDays((day.value%7 - anchor.dayOfWeek.value%7).toLong())
+
 object ScheduleTimeline {
     fun onDate(schedule: Schedule, date: LocalDate): List<ClassOccurrence> = schedule.lessonsOn(date).mapNotNull { lesson ->
         val start = date.atTime(lesson.start).atZone(schedule.timezone)

@@ -3,13 +3,29 @@ package app.routined
 import java.time.*
 import kotlinx.serialization.*
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 
 @Serializable data class Portable(val mode:String="System",val accent:String="System",val reminders:Boolean=true,
     val lead:Int=10,val alarm:Boolean=false,val minutes:Int=40,val vibrate:Boolean=true,val timeout:Int=3,
     val consumed:Set<String> = emptySet())
 @Serializable data class Backup(val version:Int,val routine:Plan,val preferences:Portable)
+@Serializable data class Archive(val version:Int,val routine:Plan,val preferences:Portable,val study:Study,val twelve:Boolean)
 
 object Transfer {
+    fun archive(value:Archive)=json.encodeToString(value)
+    fun readArchive(text:String):Archive {
+        val tree=json.parseToJsonElement(text)
+        if(tree.jsonObject["version"]?.jsonPrimitive?.content=="1") {
+            val old=restore(text)
+            return Archive(2,old.routine,old.preferences,Study(),false)
+        }
+        val data=json.decodeFromString<Archive>(text)
+        require(data.version==2 && tree==json.parseToJsonElement(archive(data))) { "Incomplete or unsupported backup" }
+        restore(backup(Backup(1,data.routine,data.preferences)))
+        data.study.validate(data.routine)
+        return data
+    }
     internal val json=Json { encodeDefaults=true }
     private const val fence="```routined-v2\n"
     fun backup(value:Backup)=json.encodeToString(value)

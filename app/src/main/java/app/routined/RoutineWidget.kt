@@ -40,7 +40,7 @@ private fun readWidgetState(context:Context):WidgetRenderState {
     val prefs=context.getSharedPreferences("MainActivity",Context.MODE_PRIVATE)
     val settings=AppearanceSettings(prefs.getString("appearance_mode",null)?:"System",prefs.getString("appearance_accent",null)?:"System")
     val p=palette(context,settings)
-    return WidgetRenderState(WidgetPresenter.build(cachedSchedule(context),Instant.now()),lerp(p.surfaceContainer,p.primary,.065f),p.onSurface,p.primary,context.resources.configuration.fontScale)
+    return WidgetRenderState(WidgetPresenter.build(cachedSchedule(context),Instant.now(),PlannerStore.db(context).data().state()?.twelve==true),lerp(p.surfaceContainer,p.primary,.065f),p.onSurface,p.primary,context.resources.configuration.fontScale)
 }
 class RoutineWidget:BaseRoutineWidget(WidgetDesign.FUNKY)
 class StripRoutineWidget:BaseRoutineWidget(WidgetDesign.STRIP)
@@ -69,6 +69,7 @@ class CompactRoutineWidget:BaseRoutineWidget(WidgetDesign.COMPACT)
     val room=s.location.substringAfterLast(',').trim()
     val date=s.time.substringBefore(" · ")
     val range=s.time.substringAfter(" · ",s.time)
+    val longClock=range.length>11
     // Launcher cells vary considerably in height. Fit the actual allocation, not the grid count.
     val scale=fontScale.coerceAtLeast(1f)
     val h=size.height.value/scale
@@ -101,11 +102,12 @@ class CompactRoutineWidget:BaseRoutineWidget(WidgetDesign.COMPACT)
                     if(large) {
                         Line(s.lecturerInitials,accent,15,true)
                         Spacer(GlanceModifier.defaultWeight())
-                        Line(range,fg,23,true)
+                        Line(range,fg,if(longClock) 15 else 23,true)
                         Spacer(GlanceModifier.defaultWeight())
                         Line(room,accent,17,true)
                     } else {
-                        Line("${date.substringAfter(", ")} · $range",fg,if(w>=310) 14 else 11,true)
+                        if(longClock) Line(range,fg,if(w>=310) 13 else 11,true)
+                        else Line("${date.substringAfter(", ")} · $range",fg,if(w>=310) 14 else 11,true)
                         Line("${s.lecturerInitials} · $room",accent,if(w>=310) 13 else 11)
                     }
                 }
@@ -122,7 +124,7 @@ class CompactRoutineWidget:BaseRoutineWidget(WidgetDesign.COMPACT)
                 }
                 Spacer(GlanceModifier.defaultWeight())
                 Line(s.title,fg,titleSize,true,when { paired && short -> 1; tall -> 3; else -> 2 })
-                Line(s.time,accent,if(tall) 19 else if(short) 13 else 16,true)
+                Line(s.time,accent,if(longClock) 13 else if(tall) 19 else if(short) 13 else 16,true)
                 Spacer(GlanceModifier.defaultWeight())
                 if(!short && !paired) Rule(soft)
                 Spacer(GlanceModifier.defaultWeight())
@@ -155,7 +157,7 @@ class CompactRoutineWidget:BaseRoutineWidget(WidgetDesign.COMPACT)
                 if(!short) Rule(soft)
                 Spacer(GlanceModifier.defaultWeight())
                 Line(date,fg,if(tall) 19 else 14)
-                Line(range,fg,if(tall && w>=225) 33 else if(short) 18 else 24,true)
+                Line(range,fg,if(longClock) (if(w>=225) 19 else 14) else if(tall && w>=225) 33 else if(short) 18 else 24,true)
             }
         }
         WidgetDesign.COMPACT -> {
@@ -166,7 +168,8 @@ class CompactRoutineWidget:BaseRoutineWidget(WidgetDesign.COMPACT)
                 Line(s.courseCode,fg,when { short || !wide -> 17; !tall -> 22; s.courseCode.length>=9 -> 24; else -> 29 },true)
                 Spacer(GlanceModifier.defaultWeight())
                 Line(date,accent,if(tall) 16 else 13)
-                Line(range,fg,if(tall && wide) 21 else if(wide) 18 else 14,true)
+                if(longClock) Line(range.replace("–","–\n"),fg,if(tall) 17 else 13,true,2)
+                else Line(range,fg,if(tall && wide) 21 else if(wide) 18 else 14,true)
                 Spacer(GlanceModifier.defaultWeight())
                 if(tall) {
                     Rule(soft)

@@ -1,5 +1,15 @@
 # Testing Routined
 
+## 0.7.0 · Isolated debug build
+
+81 JVM tests and 9 Android 17 phone tests passed, no skips. Debug lint: 36 warnings, no errors. Debug assembly, UI wiring and whitespace checks passed.
+
+The [signed release](RELEASE-0.7.0.md) passed alignment and v2/v3 verification. Release lint: 33 warnings, no errors. The signing certificate matched the installed v0.6.0. A separate in-place upgrade to version code 10 preserved the app ID and first installation timestamp. The phone APK hash matched the release and the activity launched successfully.
+
+- Upgraded a populated isolated 0.6.0 database in place. Confirmed Monday December 28 in the week of December 30, 2026. Exercised Absent → Attended, course totals, note creation, restart, 12-hour display, swipe, cancellation and restoration.
+- Tested simultaneous class and private note notifications, both tap destinations, hidden note content, wake/snooze behavior, widget taps and all four widget layouts in both clock formats. Database tests cover marks and notes across deletion and replacement; JVM tests cover both archive versions, date boundaries and history.
+- Still manual: real reboot and prolonged idle, locked-screen matrix, end-to-end system file picker round trips and large-font/reduced-motion checks. The test package was removed.
+
 ## 0.6.0 · Standalone planner
 
 70 JVM tests and 8 isolated Android 17 tests passed with no failures, errors or skips. Lint: no errors; 36 debug and 33 release warnings. The [release APK](RELEASE-0.6.0.md) is non-debuggable, version code 9. Alignment and v2/v3 signatures passed; its signing certificate matches 0.5.1.

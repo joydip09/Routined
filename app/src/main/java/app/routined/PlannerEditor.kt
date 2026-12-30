@@ -58,10 +58,11 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
 }
 @Composable internal fun Clock(label:String,value:String,onChange:(String)->Unit) {
     val c=LocalContext.current
+    val twelve=LocalPlanner.current.twelve
     OutlinedButton({
         val t=LocalTime.parse(value)
-        TimePickerDialog(c,{ _,h,m->onChange(LocalTime.of(h,m).toString()) },t.hour,t.minute,DateFormat.is24HourFormat(c)).show()
-    }) { Text("$label  $value") }
+        TimePickerDialog(c,{ _,h,m->onChange(LocalTime.of(h,m).toString()) },t.hour,t.minute,!twelve).show()
+    }) { Text("$label  ${clockText(value,twelve)}") }
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun Week(selected:List<Int>,multi:Boolean,change:(List<Int>)->Unit) {
@@ -124,6 +125,7 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
     key(a.route,a.editId,a.date) {
         if(a.route=="semester") SemesterForm(a,p,close)
         else if(p!=null) when(a.route) {
+            "note"->NoteForm(a,p,close)
             "teacher","course"->DirectoryForm(a,p,a.route,a.editId,close)
             "class","once","makeup"->ClassForm(a,p,close)
             "classes"->Form("Manage classes",close) {
@@ -135,7 +137,7 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
                     val course=p.courses.first { it.id==row.course }
                     val end=skip.date.asDate().atTime(LocalTime.parse(row.until)).atZone(ZoneId.of(p.term.zone))
                     if(end.toInstant()>Instant.now()) {
-                        Text("Canceled · ${course.label} · ${skip.date} ${row.from}")
+                        Text("Canceled · ${course.label} · ${skip.date} ${displayTime(row.from)}")
                         OutlinedButton({ a.save(p.copy(skips=p.skips-skip)) }){Text("Restore class")}
                     }
                 }
@@ -157,7 +159,7 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
 @Composable internal fun SlotList(a:MainActivity,p:Plan) {
     p.slots.sortedWith(compareBy({it.date},{it.day},{it.from})).forEach { row ->
         val course=p.courses.first { it.id==row.course }
-        Item("${row.date.ifEmpty { row.day.dayName() }} · ${row.from}–${row.until}","${course.label} · ${row.room.ifBlank { "Room not assigned" }}"){a.edit("class",row.id)}
+        Item("${row.date.ifEmpty { row.day.dayName() }} · ${displayTime(row.from)}–${displayTime(row.until)}","${course.label} · ${row.room.ifBlank { "Room not assigned" }}"){a.edit("class",row.id)}
     }
 }
 @Composable internal fun SemesterForm(a:MainActivity,p:Plan?,close:()->Unit) {
@@ -229,9 +231,10 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
         Action("Save $kind",name.isNotBlank()){ save(archived) }
         if(id.isNotEmpty()) {
             Sub("${links.size} linked classes. Archiving hides this entry from new selections without removing classes.")
-            links.forEach { Sub("${it.date.ifEmpty { it.day.dayName() }} · ${it.from} · ${it.room}") }
+            links.forEach { Sub("${it.date.ifEmpty { it.day.dayName() }} · ${displayTime(it.from)} · ${it.room}") }
             OutlinedButton({save(!archived)}) {Text(if(archived) "Restore" else "Archive $kind")}
-            if(links.isEmpty()) Remove("Delete $kind") { a.save(p.copy(courses=p.courses.filterNot { it.id==id },teachers=p.teachers.filterNot { it.id==id })) }
+            if(a.study.notes.any { it.course==id } || a.study.rows.any { it.course==id }) Sub("Archive to keep notes and attendance history.")
+            else if(links.isEmpty()) Remove("Delete $kind") { a.save(p.copy(courses=p.courses.filterNot { it.id==id },teachers=p.teachers.filterNot { it.id==id })) }
         }
     }
 }

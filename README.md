@@ -2,9 +2,16 @@
 
 An offline class planner for **Android 8.0+**. Routined shows what’s happening now, where to go next, and how much time you have between classes. No account or server required.
 
-[Published APKs](https://github.com/joydip09/Routined/releases) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.6.0.md)
+[Published APKs](https://github.com/joydip09/Routined/releases) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.7.0.md)
 
-## Standalone planner · 0.6.0
+## Daily use · 0.7.0
+
+- Swipe between tabs or tap the navigation bar. **Routine** stays in the selected Sunday–Saturday week. **Today** returns to the current week. **+ Class** defaults to Weekly from a weekday and One date from the date picker.
+- After a session ends, tap **Attended** or **Absent**. Use **More** for a class that was canceled. Review unmarked sessions together or correct a mark from history. No answer is treated as an automatic absence.
+- Open a course for attendance, history and private notes. The percentage is attended divided by held, provisional until all held sessions are marked. Set a semester end to see remaining classes. Personal reminders use semester time and work independently of class alerts, even during vacations.
+- **Settings → Appearance** switches between 12 and 24 hours without moving alerts. Save a private backup before replacing your routine; shared timetables omit notes and attendance.
+
+## Standalone planner · since 0.6.0
 
 Start with **Create a routine**, **Import from Markdown** or **Restore backup**. Set the semester, add courses and teachers, then schedule classes. Skip optional steps and finish later. Upgrading from 0.5.1? Choose **Use saved routine** to copy the last valid timetable and matching cancellations. The original document is not edited or synced.
 
@@ -13,11 +20,11 @@ Start with **Create a routine**, **Import from Markdown** or **Restore backup**.
 - **Courses:** Manage courses, teachers and archived entries. In **Settings**, change weekly days off, vacation ranges and alerts.
 - **Data management:** Save a private JSON backup before uninstalling or replacing your semester. Restore replaces rather than merges. Recheck alarm access and select your sound again. [Markdown exports](FORMAT.md) are for sharing, not complete backups.
 
-## Install v0.6.0
+## Install v0.7.0
 
-1. Use `Routined-0.6.0-release.apk` from the maintainer or the matching GitHub release when available. Keep the existing official installation and its data.
+1. Use `Routined-0.7.0-release.apk` from the maintainer or the matching GitHub release when available. Install over the official app without uninstalling. The v0.6.0 database upgrades automatically.
 2. Open the APK and tap **Install**. If Android asks, allow installation from the browser or file manager you used. You can turn that permission off afterward.
-3. Open Routined. On upgrade, review **Use saved routine**. If no saved copy is available, import your original Markdown file. After migration, edit the timetable in the app.
+3. Open Routined. From 0.6.0, no import is needed. From 0.5.x, review **Use saved routine** or import your original Markdown file if no saved copy is available.
 
 > **Coming from a debug-signed test build?** A different signing key prevents an in-place update. Before uninstalling, save a private backup if available, or keep the original Markdown and record your settings. Uninstalling deletes local data.
 

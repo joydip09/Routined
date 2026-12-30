@@ -122,6 +122,11 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
+                // A note deadline must not cancel a simultaneous, still-in-flight class alarm.
+                if(intent.action==NOTE_ALARM) {
+                    synchronized(RoutineAlarmScheduler) { context.syncNotes(Instant.now(),true) }
+                    return@launch
+                }
                 val processed=synchronized(RoutineAlarmScheduler) {
                     val s = cachedSchedule(context)
                     if (s != null && !s.quiet(Instant.now())) {
@@ -131,6 +136,7 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
                     WakeService.checkActive(context,s)
                     val force = intent.action !in setOf(CLASS_ALARM,WIDGET_ALARM,WAKE_ALARM,REBUILD_ALARMS)
                     RoutineAlarmScheduler.reconcile(context,s,force)
+                    context.syncNotes(Instant.now(),force)
                     PlannerStore.db(context).data().revision()
                 }
                 updateAllRoutineWidgets(context)
@@ -165,7 +171,7 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         val due = start-context.getSharedPreferences("MainActivity",0).getInt("reminder_minutes",10)*60000L
         if (intent.getLongExtra("due",due)!=due || schedule.quiet(Instant.ofEpochMilli(due))) return
         val event = target.resolve(schedule) ?: return
-        val time = event.start.format(DateTimeFormatter.ofPattern("HH:mm"))
+        val time = event.start.format(clockFormat("",PlannerStore.db(context).data().state()?.twelve==true))
         val open = PendingIntent.getActivity(context, 0, classIntent(context,target), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
         val course = event.lesson.course
         val title = event.lesson.courseName

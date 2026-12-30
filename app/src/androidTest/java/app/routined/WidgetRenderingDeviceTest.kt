@@ -19,13 +19,14 @@ import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
 
-private class FixtureWidget(private val design: WidgetDesign, private val long: Boolean) : GlanceAppWidget() {
+private class FixtureWidget(private val design: WidgetDesign, private val long: Boolean,private val twelve:Boolean) : GlanceAppWidget() {
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         provideContent {
             val p = palette(context, AppearanceSettings("Dark", "Ocean"))
             val data = if (long) WidgetSummary("IN PROGRESS", "Laboratory for Electromechanical Systems and Instrumentation", "", "", "Math 2101", "AB / XYZ", "Dr. Alex Rivera / Dr. Morgan Clarke", "Engineering Laboratory Building, LE-101", "Thu, 29 Dec · 10:40–11:30")
                 else WidgetSummary("NEXT CLASS", "Digital Signal Processing", "", "", "EE 301", "AR", "Dr. Alex Rivera", "Studio 04", "Tue, 9 Mar · 09:00–10:00")
-            WidgetLayout(if (long) data.copy(nextLine="Next · 11:30 · EE 302 · Lab 5",nextTarget=ClassTarget(1800000000L,"EE 302")) else data,
+            val sample=if(twelve) data.copy(time=data.time.substringBefore(" · ")+" · 11:40 AM–12:30 PM") else data
+            WidgetLayout(if (long) sample.copy(nextLine="Next · 11:30 · EE 302 · Lab 5",nextTarget=ClassTarget(1800000000L,"EE 302")) else sample,
                 design, androidx.compose.ui.graphics.lerp(p.surfaceContainer,p.primary,.065f), p.onSurface, p.primary, context.resources.configuration.fontScale)
         }
     }
@@ -43,8 +44,8 @@ class WidgetRenderingDeviceTest {
             Triple(WidgetDesign.FUNKY, DpSize(258.dp, 247.dp), listOf("NEXT CLASS", "EE 301", "AR")),
             Triple(WidgetDesign.COMPACT, DpSize(167.dp, 247.dp), listOf("NEXT CLASS", "EE 301", "AR", "Studio 04"))
         )
-        for (long in listOf(false,true)) for ((design, size, expected) in cases) {
-            val remote = FixtureWidget(design,long).compose(context, size = size)
+        for(twelve in listOf(false,true)) for (long in listOf(false,true)) for ((design, size, expected) in cases) {
+            val remote = FixtureWidget(design,long,twelve).compose(context, size = size)
             val strings = mutableListOf<String>()
             val bounds = android.graphics.Rect()
             val clipped = mutableListOf<String>()
@@ -79,7 +80,8 @@ class WidgetRenderingDeviceTest {
                 if(design==WidgetDesign.STANDARD) listOf("Instrumentation","Morgan Clarke","Engineering Laboratory Building, LE-101","Next · 11:30 · EE 302 · Lab 5") else listOf("AB / XYZ")
                 else expected + listOf("9 Mar","09:00–10:00")
             assertEquals(long && design==WidgetDesign.STANDARD,strings.any { it.startsWith("Next ·") })
-            required.forEach { expectedText ->
+            val checks=if(twelve) required.filterNot { "–" in it }+listOf("11:40 AM","12:30 PM") else required
+            checks.forEach { expectedText ->
                 assertTrue("$design did not render $expectedText: $strings", strings.any { expectedText in it })
             }
         }

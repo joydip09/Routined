@@ -1,5 +1,20 @@
 # Routined — everyday improvements
 
+## v0.7.0
+
+[Implementation plan](docs/PLAN-0.7.0.md) · [Verification and remaining device checks](docs/TESTING.md)
+
+- [x] **Time:** Choose 12/24-hour display in Settings → Appearance.
+- [x] **Semester progress:** Count completed and remaining sessions by course when a term end is set.
+- [x] **Absences:** Mark or correct attendance in Routine, separately from lecturer cancellations.
+- [x] **Attendance:** Show attended / held and percentage per course. Exclude canceled and future sessions; flag unmarked classes.
+- [x] **Notes:** Save course notes and reminders locally and include them in private backups.
+- [x] **Animations:** Add subtle transitions and swipe navigation between tabs.
+
+## Fixed in v0.7.0
+
+- [x] **Weekly Routine:** Keep earlier weekdays in the selected Sunday–Saturday week. On Wednesday, December 30, 2026 (Asia/Dhaka), Monday and Tuesday are December 28 and 29, not January 4 and 5, 2027.
+
 ## v0.6.0 — Standalone, offline planner
 
 **Create, manage and use a complete routine without a source file, account or internet connection.** [Implementation plan, migration and acceptance tests](docs/PLAN-0.6.0.md)
@@ -50,12 +65,5 @@
 
 ## Later
 
-- [ ] **v0.7.0 · Routine management:** Archive and switch semesters, duplicate classes, copy days, reuse time slots, customize colors and edit this and following sessions.
-
-- [ ] **Animations:** Add smooth and subtle animations transitions wherever possible. Also add sliding to switch pages in navbar.
-- [ ] **Time:** Add toggle for 24/12 hour format in settings.
-- [ ] **Semester progress:** Count completed and remaining sessions by course when a term end is set.
-- [ ] **Absences:** Mark a missed class Absent, separately from a lecturer cancellation. Allow corrections.
-- [ ] **Attendance:** Show attended / held and percentage per course. Exclude canceled and future sessions; flag unmarked classes.
-- [ ] **Notes:** Add personal notes and reminders per course in Courses. Save locally, include in private backups and allow optional Markdown export.
+- [ ] **v0.8.0 · Routine management:** Archive and switch semesters, duplicate classes, copy days, reuse time slots, customize colors and edit this and following sessions.
 - [ ] **Startup:** Measure first launch with a full semester. Keep slow file providers out of startup and test them separately during import.

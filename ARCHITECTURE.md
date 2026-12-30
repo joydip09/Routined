@@ -2,7 +2,11 @@
 
 ## Scope and principles
 
-In 0.6.0, one local Room database owns one active semester. Markdown is an optional exchange format, not a live source. A 0.5.x snapshot is read only until the first successful database commit. No account or network is required.
+One local Room database owns one active semester. Markdown is an optional exchange format, not a live source. A 0.5.x snapshot is read only until the first successful database commit. No account or network is required.
+
+Schema 2 adds `Past`, `Memo` and `StudyState` via Room auto-migration. `Study.kt` resolves dated events through class end, retaining the slot ID, occurrence date and original details across schedule edits. The cutoff prevents a changed series from manufacturing past sessions. Marks and notes use revision-checked transactions. Explicit replacement resets study data or takes it from a validated private archive.
+
+`NoteAlarms.kt` registers only the next personal deadline and groups simultaneous notes. Armed and posted timestamps are local delivery state, not backup data. Class reminders and wake alarms keep separate identities and vacation rules. `DisplayTime.kt` formats presentation only.
 
 ## Current components
 

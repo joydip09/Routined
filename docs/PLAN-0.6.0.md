@@ -73,6 +73,6 @@ Test timezone changes, daylight-saving gaps and overlaps, term boundaries, conse
 
 ## Beyond v0.6.0
 
-- **v0.7.0:** Semester switching and archives, copy days, duplicate sessions, time presets, course colors and future-only series edits.
-- **v0.8.0:** Attendance, absences, corrections and semester progress. Extend backups; exclude canceled and future sessions from held counts.
+- **[v0.7.0](PLAN-0.7.0.md):** Weekly date correction, attendance, semester progress, course notes and reminders, time format and navigation transitions.
+- **v0.8.0:** Semester switching and archives, copy days, duplicate sessions, time presets, course colors and future-only series edits.
 - **v1.0.0:** Recovery, accessibility, performance and permission onboarding review. Keep optional polish separate from the standalone release gate.

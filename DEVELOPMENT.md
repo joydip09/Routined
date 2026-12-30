@@ -1,6 +1,8 @@
 # Development handoff
 
-**[Routined 0.6.0](docs/RELEASE-0.6.0.md)** · [Implementation plan](docs/PLAN-0.6.0.md) · [Verification](docs/TESTING.md) · [Remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
+**[Routined 0.7.0](docs/RELEASE-0.7.0.md)** · [Implementation plan](docs/PLAN-0.7.0.md) · [Verification](docs/TESTING.md) · [Remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
+
+Keep both exported Room schemas. Exercise the 1 → 2 migration by upgrading a populated isolated 0.6.0 install before running connected tests, which remove their own package. `StudyTest` covers the week boundary, frozen history, exact end, progress, clocks and archive compatibility. Use synthetic notes only.
 
 ## Current state
 
