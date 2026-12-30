@@ -4,6 +4,8 @@ An offline class planner for **Android 8.0+**. Routined shows what’s happening
 
 [Published APKs](https://github.com/joydip09/Routined/releases) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.7.0.md)
 
+**New to Routined?** Follow the [Starter Guide](docs/Starter_Guide.md) to schedule your first class, change one date, record attendance and choose alerts. Teachers and notifications are optional.
+
 ## Daily use · 0.7.0
 
 - Swipe between tabs or tap the navigation bar. **Routine** stays in the selected Sunday–Saturday week. **Today** returns to the current week. **+ Class** defaults to Weekly from a weekday and One date from the date picker.
@@ -46,6 +48,10 @@ See [alarm controls and edge cases](docs/PLAN-0.5.0.md).
 - **Widgets:** Long-press an empty spot on your home screen and choose **Widgets → Routined**. The **Details (4×2)** widget shows a tappable **Next** row during class. Between classes, the next class gets the full card.
 - **Schedule changes:** Edit a dated class or the weekly series. Use **Routine → Manage classes & makeups** to find hidden classes or add an extra session.
 - **If an edit fails:** Correct the reported conflict or invalid field and save again. A failed validation does not replace your routine.
+
+## Planned next · 0.7.1
+
+[First-use guidance and clearer controls](docs/PLAN-0.7.1.md) are planned, not part of the current release.
 
 ## Build from source
 

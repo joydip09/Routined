@@ -1,5 +1,13 @@
 # Routined — everyday improvements
 
+## Next · v0.7.1 — First use and clearer controls
+
+[Plan and acceptance checks](docs/PLAN-0.7.1.md) · [Current starter guide](docs/Starter_Guide.md)
+
+- [ ] **UX:** Help new users schedule a first class, understand one-off changes and find essential features. Use clear defaults, optional hints and helpful empty states, not a forced tour.
+- [ ] **UI:** Make tappable options recognizable with consistent rows, icons, chevrons and feedback. Reserve filled buttons for primary actions.
+- [ ] **Regression checks:** Verify fresh setup, accessibility and an isolated v0.7.0 upgrade without changing existing data, alerts or workflows.
+
 ## v0.7.0
 
 [Implementation plan](docs/PLAN-0.7.0.md) · [Verification and remaining device checks](docs/TESTING.md)

@@ -1,5 +1,7 @@
 # Design decisions
 
+**Planned for v0.7.1:** [First-use guidance and clearer controls](docs/PLAN-0.7.1.md). Keep help optional and make actions recognizable without relying on bold text or adding a button around every label. The [Starter Guide](docs/Starter_Guide.md) describes the current release.
+
 ## Attendance and navigation
 
 Routine offers inline feedback only after class ends. Leave unmarked sessions visible without blocking Today. Distinguish missing a held class from a cancellation, and make both reversible. Courses explains provisional percentages and separates attendance from semester completion. Show no percentage before the first session. Notification previews never contain note text. Horizontal paging supplements the navigation buttons; use native Compose motion for paging, feedback and progress.
