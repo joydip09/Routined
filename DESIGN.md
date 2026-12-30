@@ -2,7 +2,7 @@
 
 ## Product and visual direction
 
-Routined is Android-only and local-first. The first-run state asks for a routine file rather than showing invented classes. The final navigation is Today, Routine, Courses and Settings; faculty is reachable from courses and class details. Today prioritizes current or next class, then the day's timeline. Cards use Material 3, clear typography and accessible contrast. Light/dark/system mode and one shared accent should apply to both app and widget; widget transparency may be configured separately.
+Routined is Android-only and local-first. Start with an empty semester, import Markdown or restore a backup. Existing users can review and adopt their saved schedule. Each completed setup step is saved; class details and permissions can wait. Today, Routine, Courses and Settings remain the four destinations. Today prioritizes the current or next class, then the day's timeline. Material 3 surfaces and widgets share the selected theme and accent.
 
 ## Data contract
 
@@ -10,9 +10,9 @@ Markdown format v1 is documented in FORMAT.md. Each class row represents one ful
 
 ## Platform and architecture
 
-Minimum API 26, compile/target API 36, Kotlin 2.2.0, Gradle 8.13, Android Gradle Plugin 8.11.1 and JDK 21 with Java/Kotlin bytecode target 17 are the development baseline. Use Android Storage Access Framework with persisted read access, offline last-valid data and explicit sync state. Refresh on selection, resume and manual action; background file-change detection cannot be guaranteed across document providers.
+Minimum API 26, compile/target API 36, Kotlin 2.2.0, Gradle 8.13, Android Gradle Plugin 8.11.1 and JDK 21 with Java/Kotlin bytecode target 17 are the development baseline. Use Android's document picker only for explicit import, export and backup operations.
 
-Use Compose and Material 3 for UI, Room for the durable normalized cache and DataStore for settings in the completed app, CommonMark with GFM tables for parsing, and Glance for widgets. The first development slice uses an atomically stored raw last-valid snapshot instead of Room; this is temporary. Reminders should use AlarmManager, default 10 minutes before each complete class session, with notification/exact-alarm permission states and rescheduling on relevant changes. Widgets share the persisted theme and show current/next class, but their refresh timing is subject to Android scheduling.
+Room is primary storage. Keep preference keys compatible with existing installs. Full-screen forms use native date and time pickers. A duration in whole weeks calculates an inclusive end date, not a second schedule limit. Explicit dated changes keep their original links. Reject conflicting saves rather than dropping sessions. Reconcile AlarmManager and refresh Glance after a successful save.
 
 ## Recurrence and daylight saving
 
@@ -24,7 +24,7 @@ Target under 0.5 seconds to a usable cached dashboard, not completion of a netwo
 
 ## Current development and remaining work
 
-Today uses a cached v1 document, switches to tomorrow after the last class, and shows the next registered wake-up. While visible it updates at minute boundaries, with a ten-second progress update during class. Pausing the activity or leaving Today stops the dashboard timer. Glance widgets use independent class boundaries and the app theme. Picker previews use fixed fictional data.
+Today uses the resolved schedule, switches to tomorrow after the last class, and shows the next registered wake-up. While visible it updates at minute boundaries, with a ten-second progress update during class. Pausing the activity or leaving Today stops the dashboard timer. Glance widgets use independent class boundaries and the app theme. Picker previews use fixed fictional data.
 
 The [first-class alarm](docs/PLAN-0.5.0.md) is opt-in and independent of ordinary reminders. Vacation dates override even makeup classes. The weekly directory still describes the repeating pattern, not a promise that a class runs on a particular date.
 

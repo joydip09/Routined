@@ -1,5 +1,14 @@
 # Testing Routined
 
+## 0.6.0 · Standalone planner
+
+70 JVM tests and 8 isolated Android 17 tests passed with no failures, errors or skips. Lint: no errors; 36 debug and 33 release warnings. The [release APK](RELEASE-0.6.0.md) is non-debuggable, version code 9. Alignment and v2/v3 signatures passed; its signing certificate matches 0.5.1.
+
+- Fresh install: created a semester without a file, restarted during setup, added a course, teacher and two weekdays, declined alerts and checked saved classes after restart.
+- Upgrade: canceled a fictional class in 0.5.1, updated the isolated app in place, confirmed migration, removed the test snapshot and restarted. The cancellation persisted and Undo restored the original room.
+- Regression coverage: transaction rollback, stale writes, backup preferences, missing IDs and collections, share privacy, multiple teachers, date limits, closures, import preview, reminder delivery, wake-up and snooze, four widget layouts and current/next taps.
+- Not repeated on this build: reboot, prolonged idle, the full lock-screen matrix and end-to-end file picker trials. The signed APK was not installed on the personal app.
+
 ## 0.5.1 · Scheduled alarm screen
 
 The [release APK](RELEASE-0.5.1.md) is non-debuggable, version code 8. Alignment and v2/v3 signature verification passed. Its signer matches v0.5.0. Release lint: 36 warnings, no errors. The checks below used the isolated debug package, not an in-place release upgrade.

@@ -35,7 +35,7 @@ class WakeService : Service() {
             val intent=Intent(c,WakeService::class.java).setAction("ring")
             if (wake!=null) {
                 val event=wake.event
-                intent.putExtra("start",event.start.toEpochSecond()).putExtra("course",event.lesson.course)
+                intent.putExtra("start",event.start.toEpochSecond()).putExtra("course",event.lesson.key)
                     .putExtra("title",event.lesson.courseName)
                     .putExtra("detail","${event.start.format(DateTimeFormatter.ofPattern("EEE, d MMM · HH:mm"))} · ${event.lesson.location}")
             }
@@ -88,7 +88,7 @@ class WakeService : Service() {
         if(target!=null && fullScreenAllowed()) notice.setFullScreenIntent(open,true)
         startForeground(5001,notice.build())
         val options=wakeOptions()
-        val s=RoutineCache.latest?.display(this)
+        val s=PlannerStore.latest
         val now=Instant.now()
         if(!wakeNotifications() || (target!=null && (!options.enabled || s==null || s.quiet(now) || target.resolve(s)==null))) {
             stopSelf();return START_NOT_STICKY
@@ -96,7 +96,7 @@ class WakeService : Service() {
         var duration=if(target==null) 15000L else minOf(options.timeout*60000L,target.epochSecond*1000-now.toEpochMilli())
         // A completed vacation must not truncate every later alarm.
         if (target != null && s != null) {
-            val cutoff = s.vacation?.start?.atStartOfDay(s.timezone)?.toInstant()
+            val cutoff = (s.vacations+listOfNotNull(s.vacation)).map { it.start.atStartOfDay(s.timezone).toInstant() }.filter { it>now }.minOrNull()
             if (cutoff != null && cutoff > now) {
                 duration = minOf(duration, cutoff.toEpochMilli() - now.toEpochMilli())
             }

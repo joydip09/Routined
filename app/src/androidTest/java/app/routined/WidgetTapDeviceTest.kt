@@ -66,6 +66,8 @@ class WidgetTapDeviceTest {
             | $day | ${now.plusMinutes(30).toLocalTime()} | ${now.plusMinutes(60).toLocalTime()} | EX | T | Second Room |
         """.trimIndent())
         context.getSharedPreferences("MainActivity",0).edit().putBoolean("reminders_enabled",false).commit()
+        PlannerStore.save(context,Transfer.markdown(file.readText()),0)
+        file.delete()
         val activity=inst.startActivitySync(Intent(context,MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         try {
             val remote=StandardRoutineWidget().compose(context,size=DpSize(350.dp,247.dp))
@@ -84,6 +86,7 @@ class WidgetTapDeviceTest {
             inst.runOnMainSync { activity.finish() }
             file.delete()
             RoutineAlarmScheduler.reconcile(context,null)
+            PlannerStore.db(context).clearAllTables()
         }
     }
 }

@@ -10,14 +10,18 @@ import org.commonmark.parser.Parser
 
 data class Lesson(val day: DayOfWeek, val start: LocalTime, val end: LocalTime, val course: String,
                   val courseName: String, val lecturers: String, val location: String,
-                  val lecturerIds: List<String> = emptyList())
+                  val lecturerIds: List<String> = emptyList(), val slotId:String="", val joins:String="") {
+    val key get() = if(slotId.isEmpty()) course else "slot:$slotId"
+}
 
 data class Schedule(val timezone: ZoneId, val start: LocalDate, val end: LocalDate?, val classes: List<Lesson>,
                     val courses: Map<String, String> = emptyMap(), val faculty: Map<String, String> = emptyMap(),
                     val overrides: Map<LocalDate, List<Lesson>> = emptyMap(),
                     val canceled: List<ClassOccurrence> = emptyList(),
-                    val vacation: ClosedRange<LocalDate>? = null) {
-    fun onVacation(date: LocalDate) = vacation?.contains(date) == true
+                    val vacation: ClosedRange<LocalDate>? = null,
+                    val vacations:List<ClosedRange<LocalDate>> = emptyList()) {
+    fun breakAt(date:LocalDate) = vacation?.takeIf { date in it } ?: vacations.firstOrNull { date in it }
+    fun onVacation(date: LocalDate) = breakAt(date)!=null
     fun quiet(at: Instant) = onVacation(at.atZone(timezone).toLocalDate())
     fun lessonsOn(date: LocalDate): List<Lesson> = when {
         onVacation(date) -> emptyList()
@@ -42,7 +46,8 @@ object RoutineParser {
         return LocalTime.parse(value)
     }
 
-    fun parse(markdown: String): Schedule {
+    fun parse(markdown: String): Schedule = parseLegacy(markdown,null)
+    internal fun parseLegacy(markdown:String, raw:((List<Lesson>,Set<DayOfWeek>)->Unit)?):Schedule {
         val root = Parser.builder().includeSourceSpans(IncludeSourceSpans.BLOCKS)
             .extensions(listOf(TablesExtension.create())).build().parse(markdown)
         val tables = mutableMapOf<String, TableBlock>()
@@ -94,7 +99,7 @@ object RoutineParser {
             val tokens = raw.split(Regex("(?=[+/])|(?<=[+/])")).map { it.trim() }.filter { it.isNotEmpty() }
             require(tokens.size % 2 == 1 && tokens.withIndex().all { (i,t) -> (t == "+" || t == "/") == (i % 2 == 1) }) { "Invalid lecturer expression: $raw" }
             val names = tokens.mapIndexed { i,t -> if (i % 2 == 1) t else faculty[t] ?: error("Unknown faculty: $t") }.joinToString(" ")
-            return Lesson(day,from,to,course,title,names,room,tokens.filterIndexed { i,_ -> i%2==0 })
+            return Lesson(day,from,to,course,title,names,room,tokens.filterIndexed { i,_ -> i%2==0 },joins=tokens.filterIndexed { i,_ -> i%2==1 }.joinToString(""))
         }
         val weekly = rows("classes","day","start","end","course","lecturers","location").map { r ->
             r.checked { lesson(DayOfWeek.valueOf(r[0].uppercase()),time(r[1]),time(r[2]),r[3],r[4],r[5]) } to r.line
@@ -105,6 +110,7 @@ object RoutineParser {
         val holidays = settings["holidays"]?.let { row -> row.checked {
             row[1].split(',').filter { it.isNotBlank() }.map { DayOfWeek.valueOf(it.trim().uppercase()) }.toSet()
         } }.orEmpty()
+        raw?.invoke(weekly.map { it.first },holidays)
         val first = settings["vacation_start"]
         val last = settings["vacation_end"]
         val vacation = if (first == null && last == null) null else {

@@ -1,6 +1,6 @@
 # Development handoff
 
-**[Routined 0.5.1](docs/RELEASE-0.5.1.md).** See [alarm behavior](docs/PLAN-0.5.0.md), [previous release](docs/RELEASE-0.5.0.md), [verification](docs/TESTING.md) and [remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
+**[Routined 0.6.0](docs/RELEASE-0.6.0.md)** · [Implementation plan](docs/PLAN-0.6.0.md) · [Verification](docs/TESTING.md) · [Remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
 
 ## Current state
 
@@ -19,8 +19,9 @@ The release key is external to Git (PKCS12, alias `routined`). Align before sign
 
 - `app/src/main/java/app/routined/RoutineParser.kt`: CommonMark/GFM table parser, v1 validation and domain objects. Faculty initials are retained separately from displayed names.
 - `ScheduleTimeline.kt`: pure time-zone-aware current/next/today calculation. `ReminderPlanner.kt`: pure generation of upcoming reminder times.
-- `MainActivity.kt`: document picker, persistable access, serialized source reads, atomic last-valid snapshot, preference handling and sync state. `SyncRequestGate.kt` prevents an obsolete request from committing after a newer one begins.
-- `ScheduleViews.kt` and `Theme.kt`: Compose screens, navigation, course/faculty and class details, source/reminder settings, light/dark/accent themes.
+- `MainActivity.kt`: startup, picker requests, replacement confirmation, permission prompts and background saves. `PlannerEditor.kt` and `ClassEditor.kt`: setup and editing forms.
+- `Plan.kt`: validation, stable records and conversion to Schedule. `PlannerStore.kt`: Room transactions, migration and recovery. `Transfer.kt`: Markdown and JSON codecs.
+- `ScheduleViews.kt` and `Theme.kt`: screens, navigation, class details, settings and shared themes.
 - `RoutineWidget.kt` and `WidgetPresenter.kt`: four Glance providers, shared rendering, theme and display summaries. Static widget-picker preview assets are in the drawable resources; their sample content is fictional.
 - `RoutineAlarms.kt`: incremental reminder, widget and first-class registrations, delivery checks and recovery broadcasts.
 - `WakePlanner.kt`: earliest eligible session, snooze, skip and vacation rules. `WakeSettings.kt` and `WakeControls.kt`: preferences, permissions, sound picker and alarm status. `WakeService.kt`: alarm playback, controls and lock-screen activity.
@@ -28,9 +29,9 @@ The release key is external to Git (PKCS12, alias `routined`). Align before sign
 
 ## Data and refresh
 
-The selected Markdown document is authoritative. On selection, app resume or manual refresh, the app reads and validates it off the UI thread; a successful result replaces an internal last-valid snapshot atomically. An inaccessible or invalid file leaves the last valid snapshot in place and displays an error. Widgets and scheduled alarms use the snapshot, not a continuous live file observer. Provider URIs can become invalid if a document is replaced; the user must reselect it. Background changes and cloud-provider behavior are not guaranteed.
+Room is authoritative after the first commit. Never refresh from an imported document. For a 0.5.x upgrade, read the internal snapshot until the user confirms migration. Do not delete the snapshot on failure. See [data flow](ARCHITECTURE.md).
 
-The snapshot is currently the raw validated Markdown, not a Room database. Appearance, source and reminder preferences currently use Android shared preferences, not DataStore. Preserve these facts when changing the design or doing migrations; avoid deleting user state or claiming a migration has occurred.
+KSP exports the initial schema to `app/schemas/`. Track schema history, add a tested migration before increasing the database version and never enable destructive fallback. Database schema 1 and private backup version 1 are independent. Run `PlannerTest` for portable data and `DatabaseDeviceTest` for real transaction rollback and preference recovery.
 
 ## Scheduling and permissions
 
@@ -70,7 +71,7 @@ With permission to interrupt the phone, add `-Pandroid.testInstrumentationRunner
 ## Verification and privacy checklist
 
 - Run the full unit suite and Android lint; inspect warnings rather than reporting a warning-free build.
-- On the phone, test source selection, edit/refresh, invalid-file fallback and restart, each widget size, light/dark/accent changes, and real reminder delivery with permissions both allowed and denied.
+- On the phone, test fresh setup, upgrade without a source, backup and restore, malformed imports, restart, each widget size, themes, and real reminder delivery with permissions allowed and denied.
 - Test reboot/timezone/time changes and scheduling under battery restrictions. Do not change the user's clock, delete data, or reposition their widgets without consent.
 - Measure cold and warm time-to-usable-dashboard on a specified device and release-like build; the 0.5-second target is unverified.
 - Review the staged diff for private information and machine paths before pushing. Ignore rules do not prevent force-adds or detect every private document.

@@ -2,29 +2,28 @@
 
 ## Scope and principles
 
-Routined is a personal, offline-first Android app. The selected Markdown document is authoritative; cached data is derived and replaceable. The app should remain useful with its last valid schedule when the document is offline, inaccessible or invalid, and must make that stale state visible.
+In 0.6.0, one local Room database owns one active semester. Markdown is an optional exchange format, not a live source. A 0.5.x snapshot is read only until the first successful database commit. No account or network is required.
 
 ## Current components
 
 1. **Presentation:** Kotlin + Jetpack Compose screens using Material 3. Main destinations are Today, Routine, Courses/Faculty and Settings. State is currently held by `MainActivity`, not ViewModels.
 2. **Domain:** pure Kotlin models and operations for class intervals, recurrence, time zones, current/next class and conflict checks.
-3. **Source and parser:** Android Storage Access Framework document URI with persisted read access; provider stream -> CommonMark/GFM tables -> versioned schema validation. The v1 format is documented in FORMAT.md.
-4. **Storage:** an atomic last-valid raw Markdown snapshot and Android shared preferences. `SyncRequestGate` prevents obsolete concurrent reads replacing newer selections. Room and DataStore are deferred, not present.
+3. **Exchange:** `Transfer` reads classic CommonMark/GFM tables, the Markdown v2 embedded plan and private JSON backups. Android document pickers are used only on request. See [formats](FORMAT.md).
+4. **Storage:** `PlannerDb` stores Term, Course, Teacher, Slot, BreakPeriod, Skip and Revision. Ordered teacher IDs and weekly days off are JSON lists on their owning rows. Plan validation checks references before writes. SharedPreferences holds appearance and alarm settings.
 5. **Notifications:** schedule one alarm per class event with configurable offset, default 10 minutes. Restore/reconcile alarms on data and configuration changes, reboot and relevant clock/timezone changes. Respect notification/exact-alarm permissions; communicate failure or inexact fallback.
 6. **Widgets:** Glance reads persisted schedule/theme, renders current/next class and links to the app. Update on relevant schedule/settings changes and class boundaries, subject to launcher/OS restrictions. Widget is not the authoritative data source.
 
 ## Data flow and failure behavior
 
 ```text
-Markdown document -> read -> parse -> validate -> atomic raw Markdown snapshot
-                                             -> alarm reconciliation
-                                             -> widget refresh
-Snapshot + preferences -> dashboard / routine / widget
+Editor or confirmed import -> Plan.schedule() -> transaction + pending revision
+Room + preferences -> dated schedule -> UI, alarms, widgets
+Successful reconciliation -> acknowledge the matching revision
 ```
 
-Read and parse off the main thread. On successful refresh, replace the valid snapshot then reconcile alarms and widget; on failure, retain the old snapshot and present the error and last successful sync. Handle the case where the source changes again during processing, and make reconciliation idempotent. Keep permission and source-read errors distinct from schema errors.
+Each write checks the expected revision, replaces one small semester and reads it back inside the transaction. Stale writes and validation failures leave the previous semester intact. The revision also records setup progress and any pending preference restore. Reapplying restore settings is idempotent if the process stops between database and preference writes.
 
-A file provider may not signal changes reliably in the background. Refresh on document selection, app launch/resume and manual request; only add background refresh after verifying provider and OS behavior. State clearly that the widget and reminders can lag behind an external edit until a successful refresh.
+`PlannerStore` reads the legacy snapshot only when no revision exists. Conversion retains hidden weekly rows and maps matching cancellations. After confirmation, background consumers use Room without a document URI. Weekly slots use stable IDs; dated replacements mask an original slot/date and can move to another day. A makeup has no origin. Archive hides a directory item from new assignments without deleting its existing sessions.
 
 ## 0.5.0 scheduling
 
@@ -47,6 +46,6 @@ Test executable permissions, file locking, symbolic links, case sensitivity and 
 
 ## Performance and security
 
-Show cached data first; do not block initial rendering on reading or parsing a document. Measure time to usable dashboard on a release-like physical-device build and distinguish cold and warm starts. The <0.5-second startup target is a benchmark goal, not a guarantee.
+Load Room off the UI thread. Measure time to usable dashboard on a release-like physical-device build and distinguish cold and warm starts. The <0.5-second startup target is a benchmark goal, not a guarantee.
 
 Minimize stored permissions and do not upload user data. Treat Markdown and contact information as potentially private; avoid committing real contact data and keystores. Keep signing keys out of version control and back them up separately if needed.

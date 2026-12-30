@@ -1,250 +1,213 @@
 package app.routined
 
 import android.Manifest
-import android.app.AlarmManager
+import android.app.NotificationManager
 import android.content.Intent
-import android.os.Build
-import android.provider.Settings
 import android.net.Uri
-import android.provider.OpenableColumns
+import android.os.Build
 import android.os.Bundle
-import androidx.activity.compose.ReportDrawnWhen
+import android.provider.Settings
 import androidx.activity.ComponentActivity
+import androidx.activity.compose.ReportDrawnWhen
 import androidx.activity.compose.setContent
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.unit.dp
 import androidx.core.view.WindowCompat
-import androidx.core.view.doOnPreDraw
 import java.util.concurrent.Executors
 
-class MainActivity : ComponentActivity() {
-    private var pendingTarget by mutableStateOf<ClassTarget?>(null)
-    override fun onNewIntent(intent: Intent) {
-        super.onNewIntent(intent)
-        setIntent(intent)
-        pendingTarget = intent.classTarget()
-    }
-    private val worker = Executors.newSingleThreadExecutor()
-    private val syncGate = SyncRequestGate()
-    private var schedule by mutableStateOf<Schedule?>(null)
-    private var snapshot: RoutineSnapshot? = null
+internal data class Preview(val plan:Plan,val preferences:Portable?,val message:String,val migration:Boolean=false)
+
+class MainActivity:ComponentActivity() {
+    private val worker=Executors.newSingleThreadExecutor()
     private var loading by mutableStateOf(true)
-    private fun show(value: RoutineSnapshot) {
-        snapshot = value
-        schedule = value.display(this)
-    }
-    private fun setCanceled(target: ClassTarget, cancel: Boolean) {
-        val current = snapshot ?: return
-        schedule = current.change(this, target, cancel)
-        if (cancel) getSystemService(android.app.NotificationManager::class.java)
-            .cancel("routined://class/${target.epochSecond}".hashCode())
-        RoutineAlarmScheduler.requestRebuild(this)
-    }
-    private var status by mutableStateOf("Choose a version 1 Markdown routine to get started.")
-    private var sourceName by mutableStateOf<String?>(null)
-    private var lastSync by mutableStateOf<Long?>(null)
-    private var appearance by mutableStateOf(AppearanceSettings())
-    private var remindersEnabled by mutableStateOf(true)
-    private var reminderMinutes by mutableIntStateOf(10)
+    internal var busy by mutableStateOf(false)
+        private set
+    private var saved by mutableStateOf<Saved?>(null)
+    private var legacy by mutableStateOf<RoutineSnapshot?>(null)
+    private var schedule by mutableStateOf<Schedule?>(null)
+    private var preview by mutableStateOf<Preview?>(null)
+    private var message by mutableStateOf("")
+    private var pendingTarget by mutableStateOf<ClassTarget?>(null)
+    private var resumed by mutableStateOf(false)
     private var notificationAllowed by mutableStateOf(false)
     private var exactAllowed by mutableStateOf(false)
-    private var showPermissionOnboarding by mutableStateOf(false)
-    private val notificationPermission = registerForActivityResult(ActivityResultContracts.RequestPermission()) {
-        notificationAllowed = notificationsAllowed(this)
-        maybeShowPermissionOnboarding()
-        RoutineAlarmScheduler.requestRebuild(this)
+    private var prompt by mutableStateOf(false)
+    private var appearance by mutableStateOf(AppearanceSettings())
+    private var reminders by mutableStateOf(true)
+    private var lead by mutableIntStateOf(10)
+    internal val plan get()=saved?.plan
+    internal val step get()=saved?.revision?.step ?: 0
+    internal val hasLegacy get()=legacy!=null
+    internal var route by mutableStateOf("")
+    internal var editId by mutableStateOf("")
+    internal var date by mutableStateOf("")
+    internal var weekday by mutableIntStateOf(1)
+    internal fun edit(screen:String,id:String="",on:String="") { editId=id;date=on;route=screen }
+    internal fun tell(text:String) { message=text }
+    private fun prefs() {
+        val p=portable();appearance=AppearanceSettings(p.mode,p.accent);reminders=p.reminders;lead=p.lead
     }
-    private val picker = registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
-        if (uri != null) {
-            try {
-                contentResolver.takePersistableUriPermission(uri, Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                syncGate.invalidate()
-                getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putString("source", uri.toString()).apply()
-                sourceName = "Selected document"
-                refresh(uri)
-            } catch (e: SecurityException) { status = "Unable to keep access to this file. Choose another document." }
-        }
-    }
-    override fun onCreate(savedInstanceState: Bundle?) {
-        super.onCreate(savedInstanceState)
-        if (savedInstanceState == null) pendingTarget = intent.classTarget()
-        val prefs = getSharedPreferences("MainActivity", MODE_PRIVATE)
-        appearance = AppearanceSettings(prefs.getString("appearance_mode", "System") ?: "System", prefs.getString("appearance_accent", "System") ?: "System")
-        remindersEnabled = prefs.getBoolean("reminders_enabled", true)
-        reminderMinutes = prefs.getInt("reminder_minutes", 10)
-        sourceName = prefs.getString("source_name", if (sourceUri() != null) "Selected document" else null)
-        lastSync = prefs.getLong("last_sync", 0).takeIf { it > 0 }
-        // With no provider, the snapshot file itself may have been replaced since the last activity.
-        val hasProvider = sourceUri() != null
-        val warm = RoutineCache.latest.takeIf { hasProvider }
-        if (warm != null) {
-            show(warm)
-            loading = false
-            status = "Showing last valid routine."
-        } else worker.execute {
-            val saved = RoutineCache.latest.takeIf { hasProvider } ?: RoutineCache.read(applicationContext)
+    private fun <T> task(work:()->T,done:(T)->Unit) {
+        if(busy) return
+        busy=true
+        worker.execute {
+            val result=runCatching(work)
             runOnUiThread {
-                if (!isFinishing && !isDestroyed) {
-                    loading = false
-                    if (saved != null && snapshot == null) {
-                        show(saved)
-                        if (sourceUri() == null) status = "Showing last valid routine."
-                        maybeShowPermissionOnboarding()
-                    }
+                if(!isDestroyed && !isFinishing) {
+                    busy=false;loading=false
+                    result.onSuccess(done).onFailure { message=it.message?.take(400) ?: "Unable to complete this action" }
                 }
             }
         }
+    }
+    private fun load() {
+        task({
+            val s=PlannerStore.load(this)
+            val old=if(s==null) RoutineCache.read(this) else null
+            Triple(s,old,s?.plan?.schedule() ?: old?.display(this))
+        }) { (s,old,data) ->
+            saved=s;legacy=old;schedule=data;prefs()
+            if(data==null && java.io.File(filesDir,"last-valid.md").exists()) message="The old cache could not be read. Import a working copy or restore a backup. The original file is unchanged."
+            if(data!=null) RoutineAlarmScheduler.requestRebuild(this)
+        }
+    }
+    internal fun save(value:Plan,next:Int=step,options:Portable?=null,after:()->Unit={ route="" }) {
+        val expected=saved?.revision?.number ?: 0L
+        task({
+            val schedule=value.schedule()
+            PlannerStore.save(applicationContext,value,expected,options,next) to schedule
+        }) { (s,data) ->
+            saved=s;legacy=null;schedule=data;preview=null;prefs();after()
+        }
+    }
+    internal fun migrate() {
+        val old=legacy ?: return
+        task({PlannerStore.migrate(this,old)}) { (p,unmatched) ->
+            preview=Preview(p,null,"The saved copy becomes editable. Your original file will not change."+
+                if(unmatched>0) "\n$unmatched expired or unmatched cancellations will not carry over. Review before continuing." else "",true)
+        }
+    }
+    private fun cancel(target:ClassTarget,yes:Boolean) {
+        fun clear() { if(yes) getSystemService(NotificationManager::class.java).cancel("routined://class/${target.epochSecond}".hashCode()) }
+        val p=plan
+        if(p==null) {
+            legacy?.let { schedule=it.change(this,target,yes);clear();RoutineAlarmScheduler.requestRebuild(this) };return
+        }
+        runCatching { p.cancel(target,yes) }.onSuccess { save(it) { clear() } }.onFailure { message=it.message.orEmpty() }
+    }
+    private val importFile=registerForActivityResult(ActivityResultContracts.OpenDocument()) { read(it,false) }
+    private val restoreFile=registerForActivityResult(ActivityResultContracts.OpenDocument()) { read(it,true) }
+    private val writeBackup=registerForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { write(it,"backup") }
+    private val writeShare=registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { write(it,"share") }
+    private val writeOld=registerForActivityResult(ActivityResultContracts.CreateDocument("text/markdown")) { write(it,"classic") }
+    private fun read(uri:Uri?,restore:Boolean) {
+        if(uri==null) return
+        task({
+            val text=requireNotNull(contentResolver.openInputStream(uri)) { "Cannot open this document" }.bufferedReader().use { reader->
+                val buf=CharArray(8192)
+                buildString { while(true) { val n=reader.read(buf);if(n<0) break;require(length+n<=4_000_000) { "Document too large" };append(buf,0,n) } }
+            }
+            if(restore) Transfer.restore(text).let { Preview(it.routine,it.preferences,"Restores appearance, reminder and alarm settings. Check permissions and choose a sound again. No active snoozes will be restored.") }
+            else Preview(Transfer.markdown(text),null,"Imports a local copy only. Changes to the file will not sync.")
+        }) { preview=it }
+    }
+    private fun write(uri:Uri?,kind:String) {
+        if(uri==null) return
+        val p=plan ?: return
+        task({
+            val data=when(kind) { "backup"->Transfer.backup(Backup(1,p,portable()));"classic"->Transfer.classic(p);else->Transfer.share(p) }
+            requireNotNull(contentResolver.openOutputStream(uri,"wt")) { "Cannot write document" }.use { it.write(data.toByteArray()) }
+        }) { message="Export saved." }
+    }
+    internal fun file(action:String) {
+        try {
+            when(action) {
+                "import"->importFile.launch(arrayOf("*/*")); "restore"->restoreFile.launch(arrayOf("*/*"))
+                "share"->writeShare.launch("Routine.md"); "backup"->writeBackup.launch("Routined-backup.json")
+                "classic"->{Transfer.classic(requireNotNull(plan));writeOld.launch("Routine-v1.md")}
+            }
+        } catch(e:Exception) { message=e.message ?: "File picker unavailable" }
+    }
+    private val permission=registerForActivityResult(ActivityResultContracts.RequestPermission()) {
+        notificationAllowed=notificationsAllowed(this);RoutineAlarmScheduler.requestRebuild(this)
+    }
+    private fun allow() {
+        if(Build.VERSION.SDK_INT>=33 && checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS)!=android.content.pm.PackageManager.PERMISSION_GRANTED)
+            permission.launch(Manifest.permission.POST_NOTIFICATIONS) else notificationSettings()
+    }
+    private fun notificationSettings()=startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,packageName))
+    private fun precise() {
+        if(Build.VERSION.SDK_INT>=31) try { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,Uri.parse("package:$packageName"))) }
+        catch (_:android.content.ActivityNotFoundException) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:$packageName"))) }
+    }
+    internal fun finishSetup(notify:Boolean,wake:Boolean) {
+        save(requireNotNull(plan),0) {
+            route="";reminders=notify;settings().edit().putBoolean("reminders_enabled",notify).apply()
+            if(wake) ensureAlarmChannel()
+            saveWake(wakeOptions().copy(enabled=wake))
+            prompt=(notify || wake) && (!notificationAllowed || !exactAllowed)
+        }
+    }
+    override fun onNewIntent(intent:Intent) {
+        super.onNewIntent(intent);setIntent(intent);pendingTarget=intent.classTarget()
+    }
+    override fun onSaveInstanceState(out:Bundle) {
+        out.putString("editor",route);out.putString("id",editId);out.putString("day",date);out.putInt("weekday",weekday)
+        super.onSaveInstanceState(out)
+    }
+    override fun onCreate(state:Bundle?) {
+        super.onCreate(state)
+        if(state==null) pendingTarget=intent.classTarget() else {
+            route=state.getString("editor").orEmpty();editId=state.getString("id").orEmpty();date=state.getString("day").orEmpty();weekday=state.getInt("weekday",1)
+        }
+        prefs();load()
         setContent {
-            ReportDrawnWhen { !loading && (schedule != null || status != "Checking source…") }
+            ReportDrawnWhen { !loading }
             RoutinedTheme(appearance) { dark ->
                 SideEffect {
-                    val controller = WindowCompat.getInsetsController(window, window.decorView)
-                    controller.isAppearanceLightStatusBars = !dark
-                    controller.isAppearanceLightNavigationBars = !dark
+                    WindowCompat.getInsetsController(window,window.decorView).apply {
+                        isAppearanceLightStatusBars=!dark;isAppearanceLightNavigationBars=!dark
+                    }
                 }
-                if (loading && schedule == null) Surface(Modifier.fillMaxSize()) {}
-                else RoutinedApp(schedule = schedule, status = status, sourceName = sourceName, lastSync = lastSync,
-                    setCanceled = ::setCanceled, resumed = resumed,
-                    target = pendingTarget, consumeTarget = { pendingTarget = null },
-                    appearance = appearance, onAppearance = { updated ->
-                        appearance = updated
-                        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putString("appearance_mode", updated.mode)
-                            .putString("appearance_accent", updated.accent).apply()
-                        refreshWidgets(applicationContext)
-                    }, reminderSettings = ReminderSettings(remindersEnabled, reminderMinutes, notificationAllowed, exactAllowed),
-                    onRemindersChanged = { enabled, minutes ->
-                        val newlyEnabled = enabled && !remindersEnabled
-                        remindersEnabled = enabled; reminderMinutes = minutes
-                        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("reminders_enabled", enabled).putInt("reminder_minutes", minutes).apply()
-                        RoutineAlarmScheduler.requestRebuild(this)
-                        if (newlyEnabled) maybeShowPermissionOnboarding()
-                    }, onAllowNotifications = ::requestNotificationPermission, onNotificationSettings = ::openNotificationSettings,
-                    onExactAlarmSettings = ::openExactAlarmSettings,
-                    onChoose = { picker.launch(arrayOf("text/markdown", "text/plain", "*/*")) },
-                    onRefresh = { sourceUri()?.let(::refresh) ?: run { status = "Choose a file first." } })
-                if (showPermissionOnboarding) {
-                    PermissionOnboardingDialog(notificationAllowed, exactAllowed,
-                        onNotifications = ::requestNotificationPermission,
-                        onNotificationSettings = ::openNotificationSettings,
-                        onExactSettings = ::openExactAlarmSettings,
-                        onDismiss = ::dismissPermissionOnboarding)
+                if(loading) Surface(Modifier.fillMaxSize()) {} else {
+                    CompositionLocalProvider(LocalPlanner provides this@MainActivity) {
+                        if(schedule==null || step!=0) Setup(this@MainActivity)
+                        else RoutinedApp(schedule=schedule,target=pendingTarget,consumeTarget={pendingTarget=null},
+                            setCanceled=::cancel,resumed=resumed,appearance=appearance,onAppearance={
+                                appearance=it;settings().edit().putString("appearance_mode",it.mode).putString("appearance_accent",it.accent).apply();refreshWidgets(applicationContext)
+                            },reminderSettings=ReminderSettings(reminders,lead,notificationAllowed,exactAllowed),onRemindersChanged={enabled,minutes->
+                                reminders=enabled;lead=minutes;settings().edit().putBoolean("reminders_enabled",enabled).putInt("reminder_minutes",minutes).apply()
+                                RoutineAlarmScheduler.requestRebuild(this@MainActivity)
+                            },onAllowNotifications=::allow,onNotificationSettings=::notificationSettings,onExactAlarmSettings=::precise)
+                        PlannerEditor(this@MainActivity)
+                    }
                 }
+                if(prompt) PermissionOnboardingDialog(notificationAllowed,exactAllowed,::allow,::notificationSettings,::precise,{prompt=false})
+                preview?.let { item ->
+                    AlertDialog(onDismissRequest={preview=null},title={Text(if(item.migration) "Use saved routine?" else "Review routine")},
+                        text={Column(Modifier.verticalScroll(rememberScrollState())) {
+                            Text(item.plan.summary()+"\n\n"+item.message)
+                            if(schedule!=null && !item.migration) Text("\nThis replaces the current routine and its cancellations. Back up first.",color=MaterialTheme.colorScheme.error)
+                        }},confirmButton={TextButton({save(item.plan,0,item.preferences) { route="";prompt=!item.migration && (reminders || wakeOptions().enabled) && (!notificationAllowed || !exactAllowed) }},enabled=!busy) { Text(if(item.migration) "Use saved routine" else if(schedule!=null) "Replace routine" else "Import") }},
+                        dismissButton={TextButton({preview=null}){Text("Cancel")}})
+                }
+                if(message.isNotEmpty()) AlertDialog(onDismissRequest={message=""},title={Text("Routined")},text={Text(message)},confirmButton={TextButton({message=""}){Text("OK")}})
+                if(busy) LinearProgressIndicator(Modifier.fillMaxWidth().statusBarsPadding())
             }
         }
     }
-    private var resumed by mutableStateOf(false)
-    override fun onPause() {
-        resumed = false
-        super.onPause()
-    }
+    override fun onPause() { resumed=false;super.onPause() }
     override fun onResume() {
-        super.onResume()
-        resumed = true
-        notificationAllowed = notificationsAllowed(this)
-        exactAllowed = canUseExactAlarms(this)
-        maybeShowPermissionOnboarding()
-        // Let the cache render before starting provider I/O and alarm work.
-        val source = sourceUri()
-        window.decorView.doOnPreDraw { view ->
-            view.post {
-                if (!isDestroyed && !isFinishing) {
-                    if (source != null && source == sourceUri() && status != "Checking source…") refresh(source)
-                    RoutineAlarmScheduler.requestRebuild(applicationContext)
-                }
-            }
-        }
-        window.decorView.invalidate()
+        super.onResume();resumed=true;notificationAllowed=notificationsAllowed(this);exactAllowed=canUseExactAlarms(this)
+        if(notificationAllowed && exactAllowed) prompt=false
+        if(!loading) RoutineAlarmScheduler.requestRebuild(this)
     }
-    private fun maybeShowPermissionOnboarding() {
-        if (showPermissionOnboarding && notificationAllowed && exactAllowed) {
-            dismissPermissionOnboarding()
-            return
-        }
-        val seen = getSharedPreferences("MainActivity", MODE_PRIVATE).getBoolean("permission_onboarding_seen", false)
-        if (PermissionOnboardingPolicy.shouldShow(sourceUri() != null && schedule != null, remindersEnabled, seen, notificationAllowed, exactAllowed)) {
-            showPermissionOnboarding = true
-        }
-    }
-    private fun dismissPermissionOnboarding() {
-        showPermissionOnboarding = false
-        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putBoolean("permission_onboarding_seen", true).apply()
-    }
-    private fun requestNotificationPermission() {
-        if (Build.VERSION.SDK_INT >= 33 && androidx.core.content.ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
-            notificationPermission.launch(Manifest.permission.POST_NOTIFICATIONS)
-        } else openNotificationSettings()
-    }
-    private fun openNotificationSettings() {
-        startActivity(Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE, packageName))
-    }
-    private fun openExactAlarmSettings() {
-        if (Build.VERSION.SDK_INT >= 31) {
-            try { startActivity(Intent(Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM, Uri.parse("package:$packageName"))) }
-            catch (_: android.content.ActivityNotFoundException) { startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName"))) }
-        }
-    }
-    override fun onDestroy() { syncGate.invalidate(); worker.shutdown(); super.onDestroy() }
-    private fun sourceUri(): Uri? = getSharedPreferences("MainActivity", MODE_PRIVATE).getString("source", null)?.let(Uri::parse)
-    private fun displayName(uri: Uri): String = try {
-        contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)?.use { cursor ->
-            if (cursor.moveToFirst()) cursor.getString(0) else null
-        } ?: "Selected document"
-    } catch (_: Exception) { "Selected document" }
-    private fun refresh(uri: Uri) {
-        val token = syncGate.start()
-        status = "Checking source…"
-        worker.execute {
-            if (!syncGate.isCurrent(token)) return@execute
-            val name = displayName(uri)
-            runOnUiThread {
-                if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) {
-                    sourceName = name
-                    getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putString("source_name", name).apply()
-                }
-            }
-            try {
-                val input = contentResolver.openInputStream(uri) ?: error("File unavailable")
-                val bytes = input.use { stream ->
-                    val buffer = ByteArray(8192)
-                    val out = java.io.ByteArrayOutputStream()
-                    while (true) {
-                        val count = stream.read(buffer)
-                        if (count < 0) break
-                        require(out.size() + count <= 1_000_000) { "File exceeds 1 MB" }
-                        out.write(buffer, 0, count)
-                    }
-                    out.toByteArray()
-                }
-                val markdown = bytes.toString(Charsets.UTF_8)
-                val parsed = RoutineCache.parse(uri.toString(),markdown)
-                val changed = RoutineCache.latest != parsed
-                val committed = syncGate.commitIfCurrent(token) {
-                    if (changed) RoutineCache.save(applicationContext,parsed,bytes)
-                }
-                if (!committed) return@execute
-                val syncedAt = System.currentTimeMillis()
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) {
-                        getSharedPreferences("MainActivity", MODE_PRIVATE).edit().putLong("last_sync", syncedAt).putString("valid_name", name).apply()
-                        show(parsed); lastSync = syncedAt
-                        maybeShowPermissionOnboarding()
-                        sourceName = name; status = "Source synced."
-                        if (changed) RoutineAlarmScheduler.requestRebuild(applicationContext)
-                    }
-                }
-            } catch (e: Exception) {
-                val reason = if (e is SecurityException) "Access was lost; choose the file again" else e.message ?: "cannot read document"
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed && syncGate.isCurrent(token) && sourceUri() == uri) {
-                        val previous = getSharedPreferences("MainActivity", MODE_PRIVATE).getString("valid_name",null) ?: "the last valid routine"
-                        status = "Sync failed: $reason" + if (schedule != null) "\nStill showing $previous." else ""
-                    }
-                }
-            }
-        }
-    }
+    override fun onDestroy() {worker.shutdown();super.onDestroy()}
 }
+
+internal val LocalPlanner=staticCompositionLocalOf<MainActivity> { error("Planner not available") }

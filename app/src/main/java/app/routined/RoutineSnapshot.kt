@@ -18,7 +18,7 @@ fun Schedule.withCanceled(targets: Set<ClassTarget>): Schedule {
 internal data class RoutineSnapshot(val source: String, val markdown: String, val base: Schedule) {
     private val key get() = "canceled:$source"
     private fun prefs(context: Context) = context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE)
-    private fun targets(context: Context) = prefs(context).getStringSet(key, emptySet()).orEmpty().mapNotNull { value ->
+    fun targets(context: Context) = prefs(context).getStringSet(key, emptySet()).orEmpty().mapNotNull { value ->
         value.substringBefore(':').toLongOrNull()?.let { ClassTarget(it, value.substringAfter(':')) }
     }.toSet()
     fun display(context: Context) = base.withCanceled(targets(context))

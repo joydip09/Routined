@@ -27,7 +27,7 @@ private const val WAKE_ALARM = "app.routined.WAKE_ALARM"
 private const val REBUILD_ALARMS = "app.routined.REBUILD_ALARMS"
 private const val CHANNEL = "class_reminders"
 
-fun cachedSchedule(context: Context): Schedule? = RoutineCache.read(context)?.display(context)
+fun cachedSchedule(context: Context): Schedule? = PlannerStore.schedule(context)
 
 fun canUseExactAlarms(context: Context): Boolean = Build.VERSION.SDK_INT < 31 || context.getSystemService(AlarmManager::class.java).canScheduleExactAlarms()
 fun notificationsAllowed(context: Context): Boolean {
@@ -90,7 +90,7 @@ object RoutineAlarmScheduler {
             val lead = prefs.getInt("reminder_minutes", 10).coerceIn(0, 1440)
             ReminderPlanner.plan(schedule, now, lead).forEach { entry ->
                 val id = "routined://class/${entry.startsAt.epochSecond}"
-                update(CLASS_ALARM,id,entry.fireAt.toEpochMilli(),entry.lesson.course,entry.startsAt.toEpochMilli())
+                update(CLASS_ALARM,id,entry.fireAt.toEpochMilli(),entry.lesson.key,entry.startsAt.toEpochMilli())
                 ids.add(id)
             }
         }
@@ -105,7 +105,8 @@ object RoutineAlarmScheduler {
             context.wakePrefs().edit().remove("snoozeCourse").apply()
         val candidate = wake?.takeIf { exact && context.wakeNotifications() }
         val at = candidate?.at?.toEpochMilli() ?: 0L
-        val installed = update(WAKE_ALARM,"wake",at,candidate?.event?.lesson?.course.orEmpty(),candidate?.event?.start?.toInstant()?.toEpochMilli() ?: 0L)
+        val installed = update(WAKE_ALARM,"wake",at,candidate?.event?.lesson?.key.orEmpty(),candidate?.event?.start?.toInstant()?.toEpochMilli() ?: 0L)
+        edit.putBoolean("registrationFailed",candidate!=null && !installed)
         val wakeAt = if (installed) at else 0L
         if (wakeAt != state.getLong("wakeAt",0)) edit.putLong("wakeAt",wakeAt)
         if (operations != state.getLong("operations",0)) edit.putLong("operations",operations)
@@ -121,7 +122,7 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         val pending = goAsync()
         CoroutineScope(Dispatchers.IO).launch {
             try {
-                synchronized(RoutineAlarmScheduler) {
+                val processed=synchronized(RoutineAlarmScheduler) {
                     val s = cachedSchedule(context)
                     if (s != null && !s.quiet(Instant.now())) {
                         if (intent.action == CLASS_ALARM) notifyClass(context,intent,s)
@@ -130,8 +131,16 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
                     WakeService.checkActive(context,s)
                     val force = intent.action !in setOf(CLASS_ALARM,WIDGET_ALARM,WAKE_ALARM,REBUILD_ALARMS)
                     RoutineAlarmScheduler.reconcile(context,s,force)
+                    PlannerStore.db(context).data().revision()
                 }
                 updateAllRoutineWidgets(context)
+                synchronized(RoutineAlarmScheduler) {
+                    val dao=PlannerStore.db(context).data()
+                    if(processed?.pending==true && dao.revision()==processed && !context.getSharedPreferences("scheduled_alarms",0).getBoolean("registrationFailed",false)) dao.stamp(processed.copy(pending=false))
+                }
+            } catch (e:Exception) {
+                android.util.Log.e("Routined","Could not refresh schedule: ${e.javaClass.simpleName}")
+                context.getSharedPreferences("scheduled_alarms",0).edit().putBoolean("registrationFailed",true).apply()
             } finally { pending.finish() }
         }
     }
@@ -141,7 +150,7 @@ class RoutineAlarmReceiver : BroadcastReceiver() {
         if (now-due !in 0L..60000L || !canUseExactAlarms(c) || !c.wakeNotifications()) return
         val wake = nextWake(s,Instant.ofEpochMilli(due-1),c.wakeOptions()) ?: return
         if (wake.at.toEpochMilli()!=due || wake.event.start.toInstant().toEpochMilli()!=intent.getLongExtra("start",0) ||
-            wake.event.lesson.course!=intent.getStringExtra("course") || wake.event.start.toInstant().toEpochMilli()<=now) return
+            wake.event.lesson.key!=intent.getStringExtra("course") || wake.event.start.toInstant().toEpochMilli()<=now) return
         c.consumeDay(wake.day.toString())
         WakeService.ring(c,wake)
     }

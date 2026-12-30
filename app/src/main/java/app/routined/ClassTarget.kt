@@ -11,12 +11,12 @@ data class ClassTarget(val epochSecond: Long, val course: String) {
         val instant = Instant.ofEpochSecond(epochSecond)
         val date = instant.atZone(schedule.timezone).toLocalDate()
         return ScheduleTimeline.onDate(schedule,date).firstOrNull {
-            it.lesson.course == course && it.start.toInstant() == instant
+            (it.lesson.key == course || (!course.startsWith("slot:") && it.lesson.course == course)) && it.start.toInstant() == instant
         }
     }
 }
 
-fun ClassOccurrence.target() = ClassTarget(start.toEpochSecond(),lesson.course)
+fun ClassOccurrence.target() = ClassTarget(start.toEpochSecond(),lesson.key)
 
 fun classIntent(context: Context, target: ClassTarget?): Intent = Intent(context,MainActivity::class.java).apply {
     addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)

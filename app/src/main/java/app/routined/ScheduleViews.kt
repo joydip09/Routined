@@ -65,11 +65,12 @@ private fun count(n:Int) = if(n==1) "1 class" else "$n classes"
 }
 
 @Composable
-fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Long?,appearance:AppearanceSettings,
+fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
     target:ClassTarget?, consumeTarget:()->Unit,
     setCanceled:(ClassTarget,Boolean)->Unit,resumed:Boolean,
     onAppearance:(AppearanceSettings)->Unit,reminderSettings:ReminderSettings,onRemindersChanged:(Boolean,Int)->Unit,
-    onAllowNotifications:()->Unit,onNotificationSettings:()->Unit,onExactAlarmSettings:()->Unit,onChoose:()->Unit,onRefresh:()->Unit) {
+    onAllowNotifications:()->Unit,onNotificationSettings:()->Unit,onExactAlarmSettings:()->Unit) {
+    val planner=LocalPlanner.current
     var dest by rememberSaveable { mutableStateOf(Destination.TODAY) }
     var selected by remember(schedule) { mutableStateOf<Lesson?>(null) }
     var linked by remember { mutableStateOf<ClassTarget?>(null) }
@@ -103,7 +104,13 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
     }
     val wake=alarmUi(schedule,now,resumed,reminderSettings.exactAllowed)
     val timeline=remember(schedule,now){ schedule?.let { ScheduleTimeline.at(it,now) } }
-    val failed=status.startsWith("Sync failed") || status.startsWith("Unable")
+    val alarms=planner.getSharedPreferences("scheduled_alarms",0)
+    var failed by remember { mutableStateOf(alarms.getBoolean("registrationFailed",false)) }
+    DisposableEffect(alarms) {
+        val listener=android.content.SharedPreferences.OnSharedPreferenceChangeListener { prefs,_ -> failed=prefs.getBoolean("registrationFailed",false) }
+        alarms.registerOnSharedPreferenceChangeListener(listener)
+        onDispose { alarms.unregisterOnSharedPreferenceChangeListener(listener) }
+    }
     BackHandler(dest!=Destination.TODAY && selected==null){ dest=Destination.TODAY }
     Scaffold(containerColor=colors.background,bottomBar={
         NavigationBar(containerColor=colors.surfaceContainer,tonalElevation=0.dp) {
@@ -129,22 +136,15 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
                         }
                         Text(hint,style=type.bodyMedium,color=colors.onSurfaceVariant)
                     }
-                    if(dest!=Destination.SETTINGS && sourceName!=null) FilledTonalIconButton(onClick=onRefresh,enabled=status!="Checking source…",modifier=Modifier.size(48.dp)) {
-                        if(status=="Checking source…") CircularProgressIndicator(Modifier.size(19.dp),strokeWidth=2.dp) else Glyph(R.drawable.ic_refresh,"Refresh routine")
-                    }
+                    if(planner.plan!=null && dest==Destination.TODAY && timeline?.next==null) FilledTonalButton({planner.edit("class")}) {Text("+ Class")}
+                }
+                if(planner.hasLegacy) {
+                    FilledTonalButton({planner.migrate()},Modifier.fillMaxWidth()) {Text("Use saved routine · enable editing")}
                 }
                 states.SaveableStateProvider(dest.name) {
-                    if(dest==Destination.SETTINGS) SettingsScreen(schedule,status,sourceName,lastSync,appearance,onAppearance,reminderSettings,onRemindersChanged,onAllowNotifications,onNotificationSettings,onExactAlarmSettings,onChoose,onRefresh,now,wake)
-                    else if(schedule==null || timeline==null) Column(Modifier.verticalScroll(rememberScrollState())) {
-                        Panel {
-                            Glyph(R.drawable.ic_week,size=42,tint=colors.primary)
-                            Text("Your week in one place",style=type.headlineSmall,fontWeight=FontWeight.Bold)
-                            Text(if(failed) status else "Choose a version 1 Markdown routine to see your classes, lecturers and reminders.",color=if(failed) colors.error else colors.onSurfaceVariant)
-                            Button(onClick=onChoose){ Text("Choose routine") }
-                            if(failed && sourceName!=null) OutlinedButton(onRefresh){ Text("Retry") }
-                        }
-                    } else when(dest) {
-                        Destination.TODAY -> TodayScreen(schedule,timeline,now,status.takeIf { failed },onRefresh,openEvent,setCanceled,wake.next)
+                    if(dest==Destination.SETTINGS) SettingsScreen(schedule,appearance,onAppearance,reminderSettings,onRemindersChanged,onAllowNotifications,onNotificationSettings,onExactAlarmSettings,now,wake)
+                    else if(schedule!=null && timeline!=null) when(dest) {
+                        Destination.TODAY -> TodayScreen(schedule,timeline,now,if(failed) "Schedule saved. Check alert permissions and retry updates." else null,{RoutineAlarmScheduler.requestRebuild(planner)},openEvent,setCanceled,wake.next)
                         Destination.ROUTINE -> RoutineScreen(schedule,now,open,openEvent,setCanceled)
                         Destination.DIRECTORY -> DirectoryScreen(schedule,open)
                         else -> Unit
@@ -170,7 +170,16 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
                     linked=null
                     setCanceled(linkedEvent.target(),true)
                 },modifier=Modifier.fillMaxWidth()) { Text("Mark canceled") }
-                Text("Only this session on this device. Your file stays unchanged.",style=type.bodySmall,color=colors.onSurfaceVariant)
+                Text("Only this session. Undo before it ends.",style=type.bodySmall,color=colors.onSurfaceVariant)
+            }
+            planner.plan?.slots?.find { it.id==lesson.slotId }?.let { row ->
+                if(row.type.isNotEmpty()) Text(row.type)
+                if(linkedEvent!=null && row.date.isEmpty()) OutlinedButton({
+                    selected=null;linked=null;planner.edit("once",row.id,linkedEvent.start.toLocalDate().toString())
+                },Modifier.fillMaxWidth()){ Text("Edit or reschedule this date") }
+                OutlinedButton({selected=null;linked=null;planner.edit("class",row.id)},Modifier.fillMaxWidth()) {
+                    Text(if(row.date.isEmpty()) "Edit weekly series" else "Edit dated class")
+                }
             }
         }
     }
@@ -200,7 +209,7 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
         if(error!=null) item { Surface(shape=round,color=colors.errorContainer) {
             Column(Modifier.fillMaxWidth().padding(16.dp)) { Text(error); TextButton(retry){ Text("Retry") } }
         } }
-        if(schedule.quiet(now)) item { Info(R.drawable.ic_week,"Vacation through ${schedule.vacation?.endInclusive}") }
+        schedule.breakAt(now.atZone(schedule.timezone).toLocalDate())?.let { period -> item { Info(R.drawable.ic_week,"Vacation through ${period.endInclusive}") } }
         if(wake!=null) item { Info(R.drawable.ic_bell,wake.label()) }
         if(focused!=null) item {
             val onBreak = t.current == null && focused in t.today && t.today.any { !now.isBefore(it.end.toInstant()) }
@@ -273,17 +282,19 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
 @Composable private fun RoutineScreen(schedule:Schedule,now:Instant,open:(Lesson)->Unit,openEvent:(ClassOccurrence)->Unit,setCanceled:(ClassTarget,Boolean)->Unit) {
     val local=now.atZone(schedule.timezone).dayOfWeek
     var pick by rememberSaveable(schedule.timezone.id){mutableIntStateOf(0)}
-    val day=if(pick==0) local else DayOfWeek.of(pick)
+    val planner=LocalPlanner.current
+    var explicit by rememberSaveable { mutableStateOf("") }
+    val day=if(explicit.isNotEmpty()) explicit.asDate().dayOfWeek else if(pick==0) local else DayOfWeek.of(pick)
     val today=now.atZone(schedule.timezone).toLocalDate()
-    val date=today.plusDays(((day.value-local.value+7)%7).toLong())
+    val date=if(explicit.isEmpty()) today.plusDays(((day.value-local.value+7)%7).toLong()) else explicit.asDate()
     val changed=date in schedule.overrides || schedule.onVacation(date)
-    val classes=if(changed) schedule.lessonsOn(date) else schedule.classes.filter { it.day==day }.sortedBy { it.start }
+    val classes=schedule.lessonsOn(date)
     val days=listOf(DayOfWeek.SUNDAY)+DayOfWeek.entries.dropLast(1)
     Column(verticalArrangement=gap) {
             Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.spacedBy(2.dp)) {
                 days.forEach { d ->
                     val chosen=day==d
-                    Surface(onClick={ pick=if(d==local) 0 else d.value },modifier=Modifier.weight(1f).semantics { selected=chosen; contentDescription=d.title() },shape=RoundedCornerShape(16.dp),color=if(chosen) colors.primary else colors.surfaceContainer) {
+                    Surface(onClick={ explicit="";pick=if(d==local) 0 else d.value },modifier=Modifier.weight(1f).semantics { selected=chosen; contentDescription=d.title() },shape=RoundedCornerShape(16.dp),color=if(chosen) colors.primary else colors.surfaceContainer) {
                         Column(Modifier.padding(vertical=12.dp),horizontalAlignment=Alignment.CenterHorizontally,verticalArrangement=Arrangement.spacedBy(7.dp)) {
                             Text(d.title().take(2),style=type.labelLarge,fontWeight=FontWeight.Bold)
                             val tabDate=today.plusDays(((d.value-local.value+7)%7).toLong())
@@ -292,14 +303,19 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
                     }
                 }
             }
-        key(day) {
+        Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.SpaceBetween) {
+            PickDate("Date",date.toString()){explicit=it}
+            if(planner.plan!=null) FilledTonalButton({planner.weekday=day.value;planner.edit(if(explicit.isEmpty()) "class" else "makeup",on=date.toString())}) {Text("+ Class")}
+        }
+        key(date) {
             LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
                 item { Row(verticalAlignment=Alignment.CenterVertically) {
                     Text(day.title(),Modifier.weight(1f),style=type.titleLarge,fontWeight=FontWeight.Bold)
-                    if(day!=local) TextButton({pick=0}){Text("Today")}
+                    if(date!=today) TextButton({pick=0;explicit=""}){Text("Today")}
                     Text(count(classes.size),style=type.labelMedium,color=colors.onSurfaceVariant)
                 } }
-                if(schedule.onVacation(date)) item { Info(R.drawable.ic_week,"Vacation through ${schedule.vacation?.endInclusive}") }
+                if(planner.plan!=null) item { TextButton({planner.edit("classes")}){ Text("Manage classes & makeups") } }
+                if(schedule.onVacation(date)) item { Info(R.drawable.ic_week,"Vacation through ${schedule.breakAt(date)?.endInclusive}") }
                 else if(changed) item { Info(R.drawable.ic_week,"Changes for ${date.format(DateTimeFormatter.ofPattern("d MMM yyyy"))} only") }
                 if(classes.isEmpty()) item { Empty("Day off",if(changed) "No classes on this date." else "No weekly classes on ${day.title()}.") }
                 items(classes) { lesson -> LessonRow(lesson,{
@@ -314,13 +330,18 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
 }
 
 @Composable private fun DirectoryScreen(schedule:Schedule,open:(Lesson)->Unit) {
+    val planner=LocalPlanner.current
     var faculty by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var detail by remember(schedule) { mutableStateOf<String?>(null) }
     val entries=if(faculty) schedule.faculty else schedule.courses
     val rows=entries.filter { it.key.contains(query.trim(),true)||it.value.contains(query.trim(),true) }.toSortedMap().entries.toList()
     Column(verticalArrangement=gap) {
-        Options(listOf("Courses","Faculty"),if(faculty) "Faculty" else "Courses") { faculty=it=="Faculty"; query=""; detail=null }
+        Options(listOf("Courses","Teachers"),if(faculty) "Teachers" else "Courses") { faculty=it=="Teachers"; query=""; detail=null }
+        if(planner.plan!=null) Row {
+            FilledTonalButton({planner.edit(if(faculty) "teacher" else "course")}) {Text(if(faculty) "+ Add teacher" else "+ Add course")}
+            TextButton({planner.edit("archive")}){Text("Archived")}
+        }
         OutlinedTextField(query,{query=it},Modifier.fillMaxWidth(),singleLine=true,shape=round,
             leadingIcon={ Glyph(R.drawable.ic_search) },trailingIcon={ if(query.isNotEmpty()) IconButton({query=""}){Glyph(R.drawable.ic_close,"Clear search")} },
             placeholder={Text(if(faculty) "Name or initials" else "Course name or code")})
@@ -339,6 +360,12 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
     }
     detail?.let { id -> Sheet({detail=null}) {
         Text(id,color=colors.primary,style=type.labelLarge); Text(entries[id].orEmpty(),style=type.headlineSmall,fontWeight=FontWeight.Bold)
+        planner.plan?.let { p ->
+            val teacher=p.teachers.find { faculty && it.label==id }
+            val course=p.courses.find { !faculty && it.label==id }
+            listOfNotNull(teacher?.designation,teacher?.department,teacher?.office,teacher?.phone,teacher?.email,course?.type,course?.credits?.takeIf { it.isNotBlank() }?.let { "$it credits" }).filter { it.isNotBlank() }.forEach { Text(it) }
+            TextButton({detail=null;planner.edit(if(faculty) "teacher" else "course",teacher?.id ?: course?.id.orEmpty())}){Text(if(faculty) "Edit teacher" else "Edit course")}
+        }
         val related=schedule.classes.filter { if(faculty) id in it.lecturerIds else it.course==id }
         Heading("Weekly schedule",count(related.size))
         related.forEach { l -> Surface(onClick={detail=null;open(l)},color=colors.surfaceContainerHighest,shape=RoundedCornerShape(16.dp)) {
@@ -367,20 +394,16 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
     }
 }
 @OptIn(ExperimentalLayoutApi::class)
-@Composable private fun SettingsScreen(schedule:Schedule?,status:String,sourceName:String?,lastSync:Long?,appearance:AppearanceSettings,
-    change:(AppearanceSettings)->Unit,r:ReminderSettings,remind:(Boolean,Int)->Unit,allow:()->Unit,notifications:()->Unit,exact:()->Unit,choose:()->Unit,refresh:()->Unit,now:Instant,wake:AlarmUi) {
+@Composable private fun SettingsScreen(schedule:Schedule?,appearance:AppearanceSettings,
+    change:(AppearanceSettings)->Unit,r:ReminderSettings,remind:(Boolean,Int)->Unit,allow:()->Unit,notifications:()->Unit,exact:()->Unit,now:Instant,wake:AlarmUi) {
+    val planner=LocalPlanner.current
     val context=LocalContext.current
     LazyColumn(contentPadding=bottom,verticalArrangement=gap) {
-        item { Group(R.drawable.ic_file,"Routine file") {
-            Text(sourceName ?: "No file selected",style=type.bodyLarge)
-            Text(status,style=type.bodyMedium,color=if(status.startsWith("Sync failed")||status.startsWith("Unable")) colors.error else colors.onSurfaceVariant)
-            lastSync?.let { time ->
-                val stamp = remember(time) { java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.MEDIUM,java.text.DateFormat.SHORT).format(java.util.Date(time)) }
-                Text("Last successful sync: $stamp",style=type.bodySmall)
-            }
-            schedule?.let { Text(it.timezone.id,style=type.bodySmall) }
-            FlowRow(horizontalArrangement=gap) { Button(choose){Text("Choose file")}; OutlinedButton(refresh,enabled=sourceName!=null && status!="Checking source…"){Text(if(status.startsWith("Sync failed")) "Retry" else "Refresh")} }
-        } }
+        planner.plan?.let { p -> item { Group(R.drawable.ic_week,p.term.name) {
+            Text("${p.term.start} – ${p.term.end.ifEmpty { "Open ended" }} · ${p.term.zone}")
+            TextButton({planner.edit("semester")}) {Text("Semester & weekly days off")}
+            TextButton({planner.edit("vacations")}) {Text("Vacations (${p.breaks.size})")}
+        } } }
         item { Group(R.drawable.ic_palette,"Appearance") {
             Options(listOf("System","Light","Dark"),appearance.mode){change(appearance.copy(mode=it))}
             Text("Color palette",style=type.titleSmall)
@@ -421,6 +444,16 @@ fun RoutinedApp(schedule:Schedule?,status:String,sourceName:String?,lastSync:Lon
             Text("Long-press an empty spot on your home screen. Choose Widgets, then Routined.",style=type.bodyMedium)
             Text("Strip 4×1   ·   Details 4×2   ·   Studio 3×2   ·   Compact 2×2",style=type.bodySmall,color=colors.onSurfaceVariant)
         } }
-        item { Text("Routined checks your file when you open the app or refresh. If an edit is invalid, the last valid schedule stays active.",style=type.bodySmall,color=colors.onSurfaceVariant) }
+        item { Group(R.drawable.ic_file,"Data management") {
+            Text("Stored on this device. Back up before uninstalling. Private backups contain contacts and preferences; keep them safe.")
+            TextButton({planner.file("import")}){Text("Import Markdown")}
+            TextButton({planner.file("restore")}){Text("Restore backup")}
+            if(planner.plan!=null) {
+                Button({planner.file("backup")}) {Text("Save private backup")}
+                Text("Shared files include names, rooms and times, but omit contact fields and personal cancellations.")
+                TextButton({planner.file("share")}){Text("Export Markdown v2")}
+                TextButton({planner.file("classic")}){Text("Export classic v1")}
+            }
+        } }
     }
 }

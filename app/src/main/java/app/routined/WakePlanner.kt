@@ -34,7 +34,7 @@ fun nextWake(s: Schedule, now: Instant, options: WakeOptions): Wake? {
         if (s.end != null && date > s.end) break
         if (s.onVacation(date)) {
             if (exceptional != null) continue
-            date = requireNotNull(s.vacation).endInclusive
+            date = requireNotNull(s.breakAt(date)).endInclusive
             normal = 0
         } else if (date.toString() !in options.consumed) {
             val first = ScheduleTimeline.onDate(s,date).firstOrNull()

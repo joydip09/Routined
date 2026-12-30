@@ -1,5 +1,18 @@
 # Routined — everyday improvements
 
+## v0.6.0 — Standalone, offline planner
+
+**Create, manage and use a complete routine without a source file, account or internet connection.** [Implementation plan, migration and acceptance tests](docs/PLAN-0.6.0.md)
+
+- [x] Create, import, restore or migrate a routine into Room without a permanent file link.
+- [x] Set semester dates or duration in weeks, timezone, days off and multiple vacations.
+- [x] Manage courses, teachers, contacts and archived records.
+- [x] Schedule multiple days, check conflicts, edit one date or a series, cancel, undo or add makeups.
+- [x] Connect the local schedule to Today, widgets, reminders and wake-ups.
+- [x] Separate shared Markdown timetables from private JSON backups.
+- [x] Check setup, upgrade, rollback, alerts and widgets in the isolated app. [Test record and remaining checks](docs/TESTING.md)
+- [ ] Check recovery after a real reboot and prolonged idle on the personal device.
+
 ## 0.5.1 · Alarm screen fix
 
 - [x] Open scheduled alarms automatically when locked, screen off or unlocked with permission. Retain notification controls. [Release notes](docs/RELEASE-0.5.1.md)
@@ -37,8 +50,12 @@
 
 ## Later
 
+- [ ] **v0.7.0 · Routine management:** Archive and switch semesters, duplicate classes, copy days, reuse time slots, customize colors and edit this and following sessions.
+
+- [ ] **Animations:** Add smooth and subtle animations transitions wherever possible. Also add sliding to switch pages in navbar.
+- [ ] **Time:** Add toggle for 24/12 hour format in settings.
 - [ ] **Semester progress:** Count completed and remaining sessions by course when a term end is set.
 - [ ] **Absences:** Mark a missed class Absent, separately from a lecturer cancellation. Allow corrections.
 - [ ] **Attendance:** Show attended / held and percentage per course. Exclude canceled and future sessions; flag unmarked classes.
-- [ ] **Backup:** Export and restore local cancellations and attendance alongside the Markdown routine.
-- [ ] **Startup:** Reduce first-launch delays after install and retest with a full semester and a slow file provider.
+- [ ] **Notes:** Add personal notes and reminders per course in Courses. Save locally, include in private backups and allow optional Markdown export.
+- [ ] **Startup:** Measure first launch with a full semester. Keep slow file providers out of startup and test them separately during import.

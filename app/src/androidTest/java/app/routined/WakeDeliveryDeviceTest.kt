@@ -80,7 +80,8 @@ class WakeDeliveryDeviceTest {
             """.trimIndent())
             c.getSharedPreferences("MainActivity",0).edit().putBoolean("reminders_enabled",false).commit()
             prefs.edit().clear().putString("sound",Uri.fromFile(silent).toString()).putBoolean("vibrate",false).putBoolean("enabled",true).commit()
-            RoutineAlarmScheduler.requestRebuild(c)
+            PlannerStore.save(c,Transfer.markdown(source.readText()),0)
+            source.delete()
             waitFor("not scheduled") { alarms.getLong("wakeAt",0)==due.toEpochMilli() }
             if(mode=="off" || mode=="locked") {
                 shell("input keyevent KEYCODE_SLEEP")
@@ -138,6 +139,7 @@ class WakeDeliveryDeviceTest {
         } finally {
             c.stopService(Intent(c,WakeService::class.java));prefs.edit().clear().commit()
             source.delete();silent.delete();RoutineAlarmScheduler.reconcile(c,null)
+            PlannerStore.db(c).clearAllTables()
         }
     }
 }

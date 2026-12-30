@@ -75,7 +75,8 @@ class ReminderDeliveryDeviceTest {
         context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit().putBoolean("reminders_enabled", true).putInt("reminder_minutes", 10).commit()
         val expected = start.toInstant().minusSeconds(600)
         try {
-            RoutineAlarmScheduler.requestRebuild(context)
+            PlannerStore.save(context,Transfer.markdown(markdown),0)
+            file.delete()
             val expectedId = "routined://class/${start.toInstant().epochSecond}"
             val alarmState = context.getSharedPreferences("scheduled_alarms", Context.MODE_PRIVATE)
             val setupDeadline = Instant.now().plusSeconds(8)
@@ -112,6 +113,7 @@ class ReminderDeliveryDeviceTest {
             context.getSharedPreferences("MainActivity", Context.MODE_PRIVATE).edit().putBoolean("reminders_enabled", false).commit()
             RoutineAlarmScheduler.reconcile(context, null)
             manager.cancelAll()
+            PlannerStore.db(context).clearAllTables()
             file.delete()
         }
     }

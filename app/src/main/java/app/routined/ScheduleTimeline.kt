@@ -25,7 +25,7 @@ object ScheduleTimeline {
             var normalDays = 0
             while (normalDays <= 14 && (schedule.end == null || date <= schedule.end)) {
                 if (schedule.onVacation(date)) {
-                    val last = requireNotNull(schedule.vacation).endInclusive
+                    val last = requireNotNull(schedule.breakAt(date)).endInclusive
                     if (last == LocalDate.MAX) break
                     date = last.plusDays(1)
                     normalDays = 0
