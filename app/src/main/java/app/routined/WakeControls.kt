@@ -64,34 +64,35 @@ internal data class AlarmUi(val options:WakeOptions,val next:Wake?,val allowed:B
         Switch(o.enabled,{ c.ensureAlarmChannel(); c.saveWake(o.copy(enabled=it)) },Modifier.semantics { contentDescription="First class wake-up" })
     }
     Text("One ringing alarm per class day. Regular reminders are separate.",style=MaterialTheme.typography.bodySmall)
+    accessSummary(o.enabled,ui.allowed,exact,true)?.let { Sub(it) }
     if(!o.enabled) return
     Options(listOf("30 min","40 min","50 min"),"${o.minutes} min") { c.saveWake(o.copy(minutes=it.substringBefore(' ').toInt())) }
-    if(!exact) TextButton(access){ Text("Allow precise alarms to schedule") }
+    if(!exact) NavRow("Allow precise alarms to schedule",cue=Cue.EXTERNAL,click=access)
     if(!ui.allowed) {
         Text("Wake-up notifications blocked. No alarm scheduled.")
-        TextButton(allow){ Text("Allow notifications") }
-        TextButton({
+        LinkAction("Allow notifications",click=allow)
+        NavRow("Alarm notification settings",cue=Cue.EXTERNAL) {
             c.ensureAlarmChannel()
             try { c.startActivity(Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS).putExtra(Settings.EXTRA_APP_PACKAGE,c.packageName).putExtra(Settings.EXTRA_CHANNEL_ID,WAKE_CHANNEL)) }
             catch (_:android.content.ActivityNotFoundException) { notifications() }
-        }){Text("Alarm notification settings")}
+        }
     }
     if(!ui.full && Build.VERSION.SDK_INT>=34) {
         Text("Lock-screen popup off. Use the notification to dismiss or snooze.",style=MaterialTheme.typography.bodySmall)
-        TextButton({ try { c.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:${c.packageName}"))) }
-            catch (_:android.content.ActivityNotFoundException) { notifications() } }) { Text("Allow full-screen alarms") }
+        NavRow("Allow full-screen alarms",cue=Cue.EXTERNAL) { try { c.startActivity(Intent(Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,Uri.parse("package:${c.packageName}"))) }
+            catch (_:android.content.ActivityNotFoundException) { notifications() } }
     }
     if (ui.full) {
         val granted = ui.overlay
         Text(if (granted) "Alarm screen enabled over other apps. Your phone stays locked."
             else "To open the alarm screen automatically even while unlocked, allow Display over other apps. Otherwise Android may show only a notification.",
             style=MaterialTheme.typography.bodySmall)
-        TextButton({
+        NavRow(if(granted) "Manage display over other apps" else "Allow display over other apps",cue=Cue.EXTERNAL) {
             try { c.startActivity(Intent(Settings.ACTION_MANAGE_OVERLAY_PERMISSION,Uri.parse("package:${c.packageName}"))) }
             catch (_:android.content.ActivityNotFoundException) {
                 c.startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,Uri.parse("package:${c.packageName}")))
             }
-        }) { Text(if (granted) "Manage display over other apps" else "Allow display over other apps") }
+        }
     }
     if(ui.failed) Text("The last alarm could not play. Check your alarm sound and test it.",color=MaterialTheme.colorScheme.error)
     val next=ui.next
@@ -105,11 +106,11 @@ internal data class AlarmUi(val options:WakeOptions,val next:Wake?,val allowed:B
     HorizontalDivider()
     val name=remember(o.sound) { o.sound?.let { runCatching { RingtoneManager.getRingtone(c,Uri.parse(it))?.getTitle(c) }.getOrNull() } ?: "Device default" }
     var missing by remember { mutableStateOf(false) }
-    TextButton({
+    NavRow("Alarm sound",name,Cue.EXTERNAL) {
         val intent=Intent(RingtoneManager.ACTION_RINGTONE_PICKER).putExtra(RingtoneManager.EXTRA_RINGTONE_TYPE,RingtoneManager.TYPE_ALARM)
             .putExtra(RingtoneManager.EXTRA_RINGTONE_SHOW_SILENT,false).putExtra(RingtoneManager.EXTRA_RINGTONE_EXISTING_URI,o.sound?.let(Uri::parse) ?: RingtoneManager.getDefaultUri(RingtoneManager.TYPE_ALARM))
         try { picker.launch(intent) } catch (_:android.content.ActivityNotFoundException) { missing=true }
-    }) { Text("Alarm sound · $name") }
+    }
     if(missing) Text("No sound picker installed. Using the current alarm sound.")
     Row(verticalAlignment=androidx.compose.ui.Alignment.CenterVertically) {
         Text("Vibrate",Modifier.weight(1f)); Switch(o.vibrate,{c.saveWake(o.copy(vibrate=it))},Modifier.semantics { contentDescription="Vibrate" })

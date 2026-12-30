@@ -1,12 +1,12 @@
 # Routined — everyday improvements
 
-## Next · v0.7.1 — First use and clearer controls
+## v0.7.1 — First use and clearer controls
 
 [Plan and acceptance checks](docs/PLAN-0.7.1.md) · [Current starter guide](docs/Starter_Guide.md)
 
-- [ ] **UX:** Help new users schedule a first class, understand one-off changes and find essential features. Use clear defaults, optional hints and helpful empty states, not a forced tour.
-- [ ] **UI:** Make tappable options recognizable with consistent rows, icons, chevrons and feedback. Reserve filled buttons for primary actions.
-- [ ] **Regression checks:** Verify fresh setup, accessibility and an isolated v0.7.0 upgrade without changing existing data, alerts or workflows.
+- [x] **UX:** Help new users schedule a first class, understand one-off changes and find essential features. Use clear defaults, optional hints and helpful empty states, not a forced tour.
+- [x] **UI:** Make tappable options recognizable with consistent rows, icons, chevrons and feedback. Reserve filled buttons for primary actions.
+- [x] **Regression checks:** Fresh setup, large-text action, isolated v0.7.0 upgrade, alerts and widgets. [Test record and remaining manual checks](docs/TESTING.md).
 
 ## v0.7.0
 
@@ -74,4 +74,3 @@
 ## Later
 
 - [ ] **v0.8.0 · Routine management:** Archive and switch semesters, duplicate classes, copy days, reuse time slots, customize colors and edit this and following sessions.
-- [ ] **Startup:** Measure first launch with a full semester. Keep slow file providers out of startup and test them separately during import.

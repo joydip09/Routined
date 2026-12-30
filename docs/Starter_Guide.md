@@ -1,6 +1,6 @@
 # Getting started with Routined
 
-**For v0.7.0.** You only need a semester, a course and a class. Teachers, rooms, attendance and alerts can wait. Everything works offline without an account.
+**For v0.7.1 and v0.7.0.** You only need a semester, a course and a class. Teachers, rooms, attendance and alerts can wait. Everything works offline without an account. In v0.7.1, open **Settings → Help → Getting started** for short answers in the app.
 
 [First class](#add-your-first-class) · [Schedule changes](#change-the-right-class) · [Attendance](#record-attendance) · [Alerts](#choose-your-alerts) · [Backups](#keep-a-private-backup)
 
@@ -19,11 +19,13 @@ Suppose Algebra meets every Monday and Wednesday from 9:00 to 10:00. Use your ow
 
 1. **Semester:** Give it a name and check the start date. It defaults to today. If the semester has already started, choose its actual first day to include earlier sessions in attendance. Add an end date **or** a duration in weeks if you want remaining class counts. Otherwise leave both blank. Check the timezone and weekly days off, then tap **Continue**.
 2. **Add courses:** Tap **+ Add course**, enter *Algebra*, then **Save course → Continue**. The course is the subject; it doesn't have a time yet.
-3. **Add teachers:** Tap **Continue** without adding anyone if you want to schedule the class now. **Skip for now** skips **all** remaining class setup steps and goes to alerts. You can still add classes later.
+3. **Add teachers:** Tap **Continue without a teacher** to go straight to scheduling. **Finish setup later** takes you to alerts instead. On v0.7.0 the same choices are **Continue** and **Skip for now**.
 4. **Schedule classes:** Tap **+ Add class → Weekly**. Select **Mon** and **Wed** only, check the start and end times, select Algebra and tap **Save class**. One save covers both weekdays. Tap **Finish setup**.
-5. **Stay on schedule:** Choose your alerts and tap **Enable selected**, or choose **Not now** to use the timetable without alerts.
+5. **Stay on schedule:** Check the class count and next class if shown. Use **Back to classes** to make corrections. Choose your alerts and tap **Enable selected**, or choose **Not now** to use the timetable without alerts.
 
-**Check your work:** Open **Routine**. Choose a Monday inside the semester, outside a vacation. You should see Algebra at 9:00. Check Wednesday too. If you stopped setup early, tap **+ Class** and use **+ New course** in the editor if needed.
+**Check your work:** Open **Routine**. Choose a Monday inside the semester, outside a vacation. You should see Algebra at 9:00. Check Wednesday too. If you stopped setup early, tap **Add first class** on Today or **Routine → + Class**. You can use **+ New course** right in the editor.
+
+In v0.7.1, a chevron opens details, a down arrow expands a section and an underlined word is an action. First-use tips are optional. Tap the × to dismiss one; it stays dismissed after restart.
 
 ## Find your way around
 
@@ -60,7 +62,7 @@ After a class ends, open **Routine** and select its date.
 - **Attended:** You went to class.
 - **Absent:** Class happened, but you missed it.
 - **More → Class was canceled:** Class did not happen. Confirm **Exclude class**. This won't count against attendance.
-- **Not sure?** Leave it unmarked. **Review** shows outstanding marks. Use **Change** to correct a mark, **Clear** to remove it or **Restore** to reverse an exclusion.
+- **Not sure?** Leave it unmarked. **Review unmarked** (formerly **Review**) shows outstanding marks. Use **Change** to correct a mark, **Clear** to remove it or **Restore** to reverse an exclusion.
 
 Open **Courses → select a course → Attendance history** to review older sessions. Attendance is attended divided by classes held. Unmarked sessions count as held, not absent, so the percentage is **provisional** until you mark them. A dash means no classes have been held yet.
 

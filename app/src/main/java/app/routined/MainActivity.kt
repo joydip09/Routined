@@ -41,6 +41,15 @@ class MainActivity:ComponentActivity() {
     private var reminders by mutableStateOf(true)
     private var lead by mutableIntStateOf(10)
     internal val plan get()=saved?.plan
+    internal val currentSchedule get()=schedule
+    private val guidance by lazy { getSharedPreferences("first_use",0) }
+    internal var tips by mutableStateOf(emptySet<Tip>())
+        private set
+    private fun persistTips(value:Set<Tip>) {
+        tips=value
+        guidance.edit().putString("term",plan?.term?.id).putStringSet("remaining",value.map { it.name }.toSet()).apply()
+    }
+    internal fun retire(tip:Tip) { if(tip in tips) persistTips(tips-tip) }
     internal val twelve get()=saved?.twelve ?: false
     internal val study get()=saved?.study ?: Study()
     internal var noteTarget by mutableStateOf<String?>(null)
@@ -50,7 +59,7 @@ class MainActivity:ComponentActivity() {
             PlannerStore.db(this).changeStudy(before,value,clock).also {
                 if(before.study.notes!=value.notes || before.twelve!=clock) RoutineAlarmScheduler.requestRebuild(this)
             }
-        } }) { saved=it;after() }
+        } }) { saved=it;if(before.study.rows!=value.rows) retire(Tip.ATTENDANCE);after() }
     }
     internal val step get()=saved?.revision?.step ?: 0
     internal val hasLegacy get()=legacy!=null
@@ -83,6 +92,10 @@ class MainActivity:ComponentActivity() {
             Triple(s,old,s?.plan?.withHistory(s.study,java.time.Instant.now()) ?: old?.display(this))
         }) { (s,old,data) ->
             saved=s;legacy=old;schedule=data;prefs()
+            if(s!=null && guidance.getString("term",null)==s.plan.term.id) {
+                val remaining=guidance.getStringSet("remaining",emptySet()).orEmpty()
+                tips=Tip.entries.filter { it.name in remaining }.toSet()
+            }
             if(data==null && java.io.File(filesDir,"last-valid.md").exists()) message="The old cache could not be read. Import a working copy or restore a backup. The original file is unchanged."
             if(data!=null) RoutineAlarmScheduler.requestRebuild(this)
         }
@@ -94,7 +107,11 @@ class MainActivity:ComponentActivity() {
             val updated=PlannerStore.save(applicationContext,value,expected,options,next,incoming?.study,incoming?.twelve)
             updated to updated.plan.withHistory(updated.study,java.time.Instant.now())
         }) { (s,data) ->
-            saved=s;legacy=null;schedule=data;preview=null;prefs();after()
+            saved=s;legacy=null;schedule=data;preview=null;prefs()
+            // Opt in only at the first manual semester commit, never on upgrade or restore.
+            if(incoming!=null) persistTips(emptySet())
+            else if(expected==0L && next==2) persistTips(Tip.entries.toSet())
+            after()
         }
     }
     internal fun migrate() {

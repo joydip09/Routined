@@ -8,7 +8,7 @@ plugins {
 android {
     namespace = "app.routined"
     compileSdk = 36
-    defaultConfig { applicationId = "app.routined"; minSdk = 26; targetSdk = 36; versionCode = 10; versionName = "0.7.0"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
+    defaultConfig { applicationId = "app.routined"; minSdk = 26; targetSdk = 36; versionCode = 11; versionName = "0.7.1"; testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     buildTypes.getByName("debug") {
         if (providers.gradleProperty("isolatedDeviceTest").orNull == "true") applicationIdSuffix = ".integration"
     }

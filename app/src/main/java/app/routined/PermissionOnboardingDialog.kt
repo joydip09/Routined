@@ -16,12 +16,12 @@ import androidx.compose.ui.unit.dp
 internal fun PermissionOnboardingDialog(notificationsAllowed: Boolean, exactAllowed: Boolean,
                                         onNotifications: () -> Unit, onNotificationSettings: () -> Unit,
                                         onExactSettings: () -> Unit, onDismiss: () -> Unit) {
-    AlertDialog(onDismissRequest = onDismiss, title = { Text("Set up class reminders") }, text = {
+    AlertDialog(onDismissRequest = onDismiss, title = { Text("Set up alerts") }, text = {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            Text("Reminders need notification access. Precise alarms help deliver them on time; without it, Android may delay them. You can change both later in Settings.")
+            Text("Alerts need notifications. Without precise alarm access, reminders may be delayed and the first class alarm cannot ring. You can set this up later in Settings.")
             Spacer(Modifier.height(8.dp))
             Text(if (notificationsAllowed) "Notifications: allowed" else "Notifications: not allowed")
-            if (!notificationsAllowed) TextButton(onClick = onNotificationSettings) { Text("Open notification settings") }
+            if (!notificationsAllowed) NavRow("Open notification settings",cue=Cue.EXTERNAL,click=onNotificationSettings)
             Text(if (exactAllowed) "Precise alarms: allowed" else "Precise alarms: not allowed")
         }
     }, confirmButton = {

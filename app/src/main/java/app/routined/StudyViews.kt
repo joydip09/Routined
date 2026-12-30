@@ -53,11 +53,11 @@ import java.time.format.DateTimeFormatter
             if(row.unmarked()) FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
                 FilledTonalButton({apply(row.copy(status="Attended"))},enabled=!a.busy){Text("Attended")}
                 OutlinedButton({apply(row.copy(status="Absent"))},enabled=!a.busy){Text("Absent")}
-                TextButton({dialog=true}){Text("More")}
+                LinkAction("More"){dialog=true}
             } else FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
-                FilledTonalButton({dialog=true}) { Text(if(row.canceled) "Canceled" else row.status) }
-                TextButton({apply(if(row.canceled) row.copy(canceled=false) else row.copy(status="Unmarked"))},enabled=!a.busy){Text(if(row.canceled) "Restore" else "Clear")}
-                if(!row.canceled) TextButton({dialog=true}) { Text("Change") }
+                Text(if(row.canceled) "Canceled" else row.status,Modifier.padding(vertical=14.dp),style=MaterialTheme.typography.titleSmall)
+                if(!row.canceled) LinkAction("Change"){dialog=true}
+                LinkAction(if(row.canceled) "Restore" else "Clear",!a.busy){apply(if(row.canceled) row.copy(canceled=false) else row.copy(status="Unmarked"))}
             }
         }
     }
@@ -67,7 +67,7 @@ import java.time.format.DateTimeFormatter
             if(confirm) Text("Exclude this session from attendance and progress. Restoring it brings back your previous mark.")
             else if(row.canceled) Text("This session does not count toward attendance.") else {
                 Options(listOf("Attended","Absent","Unmarked"),row.status){ apply(row.copy(status=it)) }
-                TextButton({confirm=true}) { Text("Class was canceled") }
+                LinkAction("Class was canceled"){confirm=true}
                 Sub("Absent means you missed a class that took place.")
             }
         }
@@ -115,7 +115,7 @@ import java.time.format.DateTimeFormatter
                 val total=t.held+t.remaining
                 LinearProgressIndicator(progress={t.held.toFloat()/total.coerceAtLeast(1)},modifier=Modifier.fillMaxWidth())
                 Sub("${t.held} of $total completed · ${t.remaining} remaining")
-            } else TextButton({a.edit("semester")}) {Text("Set semester end for progress")}
+            } else NavRow("Set semester end for progress"){a.edit("semester")}
             OutlinedButton({history=true},Modifier.fillMaxWidth()){Text("Attendance history")}
         }
     }
@@ -163,7 +163,7 @@ import java.time.format.DateTimeFormatter
                 Sub("$zone · Personal reminders also run during vacations.")
                 if(!a.noteAccess()) {
                     Sub("Notifications are off. Your note will still be saved.")
-                    TextButton({a.allow()}){ Text("Allow notifications") }
+                    LinkAction("Allow notifications"){a.allow()}
                 } else if(!canUseExactAlarms(a)) Sub("Android may delay delivery without precise alarms.")
                 if(invalid) Text("Choose a valid future time.",color=MaterialTheme.colorScheme.error)
             }

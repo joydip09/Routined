@@ -1,5 +1,15 @@
 # Testing Routined
 
+## 0.7.1 · First use and clearer controls
+
+Isolated debug build, version code 11. All 85 JVM and 10 connected Android tests passed without skips. Debug lint: 36 warnings, no errors. Debug APK and test assembly, UI wiring and whitespace checks passed.
+
+- Fresh setup on a physical phone: resumed after restart, added a course without a teacher, switched between Weekly and One date, saved two weekdays, checked the recap, declined alerts and corrected attendance. Dismissed tips stayed dismissed after restart. Separately skipped setup, then created a course inside Add first class. Checked empty teachers, unmatched search, offline help and light/dark layouts.
+- Upgraded an isolated v0.7.0 fixture containing two weekly slots, a mark and a note. Compared semester, course, slots, history, note, study settings, revision, app and wake preferences, and scheduler state. Only the registration operation counter changed. No active snooze was in this fixture. Existing users saw no tips. Rechecked the Monday date across New Year.
+- Instrumentation exercised a large-text row at 2× font scale via Android accessibility, checked its minimum height and single activation, and verified reminder and note delivery, wake/snooze, widgets and database transactions.
+- [Release APK](RELEASE-0.7.1.md): 85 release unit tests passed. Release lint: 33 warnings, no errors. Alignment and v2/v3 signatures verified; certificate matches v0.7.0. No release installation performed.
+- Still manual: uncoached first-time user timing, full TalkBack and reduced-motion walkthroughs, rotation with drafts, permission revocation, end-to-end file picker and restore flows, and upgrading during an active snooze. No measured speedup claim.
+
 ## 0.7.0 · Isolated debug build
 
 81 JVM tests and 9 Android 17 phone tests passed, no skips. Debug lint: 36 warnings, no errors. Debug assembly, UI wiring and whitespace checks passed.

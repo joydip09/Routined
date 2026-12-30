@@ -31,6 +31,8 @@ import java.time.*
     }
     Form(when { once->"Only this date";old!=null && !dated->"Edit weekly series";old!=null->"Edit dated class";else->"Add class" },close) {
         if(old==null) Options(listOf("Weekly","One date"),if(dated) "One date" else "Weekly"){dated=it=="One date"}
+        val scope=scopeText(if(dated) day.asDate() else null,selected,old!=null,once)
+        Sub(if(dated) "${displayTime(from)}–${displayTime(until)} · $scope" else "$scope · ${displayTime(from)}–${displayTime(until)}")
         if(once) Sub("Replaces only ${a.date}. Select another date to reschedule.")
         if(dated) PickDate("Date",day){day=it} else {
             Text(if(old==null) "Repeat on" else "Weekday")
@@ -45,22 +47,28 @@ import java.time.*
             p.courses.filter { !it.archived || it.id==old?.course }.forEach { c ->
                 FilterChip(course==c.id,{course=c.id},label={Text(c.label)})
             }
-            TextButton({inline="course"}){Text("+ New course")}
+            LinkAction("+ New course"){inline="course"}
         }
         Text("Teachers · optional",style=MaterialTheme.typography.titleMedium)
         FlowRow(horizontalArrangement=Arrangement.spacedBy(6.dp)) {
             p.teachers.filter { !it.archived || it.id in old?.teachers.orEmpty() }.forEach { t ->
                 FilterChip(t.id in teachers,{teachers=if(t.id in teachers) teachers-t.id else teachers+t.id},label={Text(t.label)})
             }
-            TextButton({inline="teacher"}){Text("+ New teacher")}
+            LinkAction("+ New teacher"){inline="teacher"}
         }
         Input("Room or location (optional)",room){room=it}
         Input("Session type (optional)",type){type=it}
-        Action("Save class",course.isNotBlank() && (dated || selected.isNotEmpty()) && until>from) {
+        val problem=when {
+            !dated && selected.isEmpty() -> "Choose a weekday above."
+            course.isBlank() -> "Select a course or use + New course."
+            until<=from -> "Choose an end time after the start on the same day."
+            else -> null
+        }
+        if(problem!=null) Sub(problem)
+        Action("Save class",problem==null) {
             if(!dated && old!=null) confirm="Update the ${old.day.dayName()} series? Completed sessions keep their original attendance history."+
                 if(affected.isEmpty()) "" else "\nExisting exceptions stay linked: ${affected.joinToString()}" else save()
         }
-        if(until<=from) Sub("Choose an end time after the start on the same day.")
         if(old!=null && !once) {
             if(affected.isEmpty()) Remove(if(old.origin.isNotEmpty()) "Remove change and restore original" else if(dated) "Delete dated class" else "Delete weekly series") {
                 a.save(p.copy(slots=p.slots-old))

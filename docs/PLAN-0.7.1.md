@@ -1,6 +1,6 @@
 # Routined v0.7.1 — Easier first use and clearer controls
 
-**Plan only.** [Current starter guide](Starter_Guide.md) · [Roadmap](../TODO.md) · [Existing behavior](../DESIGN.md)
+**Implemented in the development build.** This document records the original design targets; see [test results and outstanding manual checks](TESTING.md) for coverage and the [starter guide](Starter_Guide.md) for current labels. [Roadmap](../TODO.md) · [Design decisions](../DESIGN.md)
 
 A first-time user should be able to schedule one real class, find it and change one date without reading a manual. A returning user should reach the same dashboard and perform familiar tasks without extra taps. Keep the four tabs, visual identity and offline model. No forced tour, new permissions, account, sample data or required checklist.
 
@@ -78,4 +78,4 @@ Use familiar icons with visible words, not unexplained symbols. For file actions
 - [ ] Before tapping, ask which rows open, which change a value and which are read-only. Revise any ambiguous row. Repeat with large text and TalkBack; no clipped controls or gesture-only tasks.
 - [ ] Exercise empty, skipped, interrupted and completed setup; no search results; future, vacation and ended semesters; denied and revoked permissions; canceled imports; old and new backups. Check dismissals after restart, rotation and upgrade. Existing users must reach their usual page without a new prompt.
 - [ ] On a populated isolated v0.7.0 upgrade, compare schedules, history, notes, settings, widget and notification targets, alarm and snooze state before and after. Check both clocks and cross-year dates. No personal-install changes.
-- [ ] Run JVM, isolated device, debug build and lint checks. Recheck real reminder delivery, alarm controls and all widget layouts. Update the guide to match final labels only after implementation. Record results and untested cases in [TESTING.md](TESTING.md).
+- [x] Run JVM, isolated device, debug build and lint checks. Recheck real reminder delivery, alarm controls and all widget layouts. Update the guide to match final labels only after implementation. Record results and untested cases in [TESTING.md](TESTING.md).

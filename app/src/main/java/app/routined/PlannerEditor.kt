@@ -2,7 +2,9 @@ package app.routined
 
 import android.app.DatePickerDialog
 import android.app.TimePickerDialog
-import android.text.format.DateFormat
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -32,8 +34,8 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
     Button(click,full.heightIn(min=50.dp),enabled=enabled && !LocalPlanner.current.busy) { Text(title) }
 }
 @Composable internal fun Item(title:String,subtitle:String="",click:()->Unit) {
-    Surface(onClick=click,modifier=full,shape=shape,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
-        Column(Modifier.padding(16.dp)) { Text(title,style=MaterialTheme.typography.titleMedium);if(subtitle.isNotBlank()) Sub(subtitle) }
+    Surface(modifier=full,shape=shape,color=MaterialTheme.colorScheme.surfaceContainerHigh) {
+        Box(Modifier.padding(horizontal=8.dp)) { NavRow(title,subtitle,click=click) }
     }
 }
 @Composable internal fun Form(title:String,close:()->Unit,content:@Composable ColumnScope.()->Unit) {
@@ -54,7 +56,7 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
     OutlinedButton({
         val d=value.takeIf { it.isNotBlank() }?.asDate() ?: LocalDate.now()
         DatePickerDialog(c,{ _,y,m,day->onChange(LocalDate.of(y,m+1,day).toString()) },d.year,d.monthValue-1,d.dayOfMonth).show()
-    }) { Text("$label  ·  ${value.ifBlank { "Not set" }}") }
+    },Modifier.heightIn(min=48.dp)) { Icon(painterResource(R.drawable.ic_week),null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("$label  ·  ${value.ifBlank { "Not set" }}") }
 }
 @Composable internal fun Clock(label:String,value:String,onChange:(String)->Unit) {
     val c=LocalContext.current
@@ -62,7 +64,7 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
     OutlinedButton({
         val t=LocalTime.parse(value)
         TimePickerDialog(c,{ _,h,m->onChange(LocalTime.of(h,m).toString()) },t.hour,t.minute,!twelve).show()
-    }) { Text("$label  ${clockText(value,twelve)}") }
+    },Modifier.heightIn(min=48.dp)) { Icon(painterResource(R.drawable.ic_today),null,Modifier.size(18.dp));Spacer(Modifier.width(6.dp));Text("$label  ${clockText(value,twelve)}") }
 }
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun Week(selected:List<Int>,multi:Boolean,change:(List<Int>)->Unit) {
@@ -82,22 +84,25 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
                 Sub("Plan your week on this device. No account, connection or file required.")
                 Spacer(Modifier.height(16.dp))
                 Action("Create a routine") { a.edit("semester") }
-                OutlinedButton({a.file("import")},full){Text("Import from Markdown")}
-                TextButton({a.file("restore")},full){Text("Restore backup")}
+                NavRow("Import from Markdown","Use a shared timetable",Cue.IMPORT){a.file("import")}
+                HorizontalDivider()
+                NavRow("Restore backup","Bring back your private data",Cue.IMPORT){a.file("restore")}
             } else key(a.step) {
                 val step=a.step
                 val title=when(step) { 2->"Add courses";3->"Add teachers";4->"Schedule classes";else->"Stay on schedule" }
                 Text(if(step<=4) "${p.term.name}  ·  $step of 4" else p.term.name,color=MaterialTheme.colorScheme.primary)
                 Text(title,style=MaterialTheme.typography.headlineMedium,fontWeight=FontWeight.Bold)
                 if(step<5) {
-                    Sub("Saved on this device. You can also do this later.")
+                    Sub(when(step) {
+                        2 -> "A course is a subject. A class is when it meets. You can add a course while scheduling."
+                        3 -> "Teachers are optional. Add a name now or fill in details later."
+                        else -> "Choose all the weekdays a class meets. You can add more classes in Routine."
+                    })
                     val kind=when(step){2->"course";3->"teacher";else->"class"}
                     OutlinedButton({a.edit(kind)},full){Text("+ Add $kind")}
-                    Action(if(step==4) "Finish setup" else "Continue") {a.save(p,step+1)}
-                    Row(full,horizontalArrangement=Arrangement.SpaceBetween) {
-                        TextButton({if(step==2) a.edit("semester") else a.save(p,step-1)}) {Text("Back")}
-                        TextButton({a.save(p,5)}) {Text("Skip for now")}
-                    }
+                    Action(when { step==4 -> "Finish setup";step==3 && p.teachers.isEmpty() -> "Continue without a teacher";else -> "Continue" }) {a.save(p,step+1)}
+                    LinkAction("Back"){if(step==2) a.edit("semester") else a.save(p,step-1)}
+                    if(step<4) NavRow("Finish setup later","Go to alert choices now. Add classes later in Routine."){a.save(p,5)}
                     when(step) {
                         2->p.courses.forEach { Item(it.name,it.code){a.edit("course",it.id)} }
                         3->p.teachers.forEach { Item(it.name,it.initial){a.edit("teacher",it.id)} }
@@ -106,13 +111,17 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
                 } else {
                     var notify by rememberSaveable { mutableStateOf(true) }
                     var wake by rememberSaveable { mutableStateOf(false) }
-                    Row(full,verticalAlignment=Alignment.CenterVertically) { Text("Class reminders",Modifier.weight(1f));Switch(notify,{notify=it}) }
+                    val next=a.currentSchedule?.let { ScheduleTimeline.at(it,Instant.now()).next }
+                    Text(when(p.slots.size) { 0 -> "No classes yet · Add one later in Routine";1 -> "1 class saved";else -> "${p.slots.size} classes saved" },style=MaterialTheme.typography.titleMedium)
+                    if(next!=null) Sub("Next: ${next.lesson.courseName} · ${next.start.format(displayFormat())}")
+                    LinkAction("Back to classes"){a.save(p,4)}
+                    HorizontalDivider()
+                    Row(full,verticalAlignment=Alignment.CenterVertically) { Text("Class reminders",Modifier.weight(1f));Switch(notify,{notify=it},Modifier.semantics { contentDescription="Class reminders" }) }
                     Sub("10 minutes before each class")
-                    Row(full,verticalAlignment=Alignment.CenterVertically) { Text("First class alarm",Modifier.weight(1f));Switch(wake,{wake=it}) }
+                    Row(full,verticalAlignment=Alignment.CenterVertically) { Text("First class alarm",Modifier.weight(1f));Switch(wake,{wake=it},Modifier.semantics { contentDescription="First class alarm" }) }
                     Sub("40 minutes before your first class. Check full-screen access in Settings before relying on it.")
-                    Action("Enable selected") { a.finishSetup(notify,wake) }
-                    TextButton({a.finishSetup(false,false)},full){Text("Not now")}
-                    TextButton({a.save(p,4)}) {Text("Back")}
+                    if(notify || wake) Action("Enable selected") { a.finishSetup(notify,wake) }
+                    OutlinedButton({a.finishSetup(false,false)},full.heightIn(min=48.dp),enabled=!a.busy){Text("Not now")}
                 }
             }
         }
@@ -123,7 +132,8 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
     val close:()->Unit={a.route=""}
     val p=a.plan
     key(a.route,a.editId,a.date) {
-        if(a.route=="semester") SemesterForm(a,p,close)
+        if(a.route=="help") GettingStarted(close)
+        else if(a.route=="semester") SemesterForm(a,p,close)
         else if(p!=null) when(a.route) {
             "note"->NoteForm(a,p,close)
             "teacher","course"->DirectoryForm(a,p,a.route,a.editId,close)
@@ -143,7 +153,7 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
                 }
             }
             "vacations"->Form("Vacations",close) {
-                Sub("No classes, alarms or reminders on these dates, including the first and last day.")
+                Sub("No classes, class reminders or wake-ups through the last day. Personal note reminders still run.")
                 Action("Add vacation"){a.edit("break")}
                 p.breaks.sortedBy { it.start }.forEach { Item(it.name.ifBlank { "Vacation" },"${it.start} – ${it.end}"){a.edit("break",it.id)} }
             }
@@ -172,17 +182,21 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
     Form(if(t==null) "Create routine · 1 of 4" else "Semester details",close) {
         Input("Semester name",name){name=it}
         PickDate("Starts",start){start=it}
+        Sub("Choose a duration or end date to see remaining classes. Leave both blank for an open semester.")
         Input("Duration in weeks (optional)",weeks){weeks=it.trim()}
         if(through==null) Sub("Enter a positive whole number of weeks within the calendar range.")
         PickDate("Ends (optional)",through.orEmpty()){end=it;weeks=""}
-        if(end.isNotEmpty() || weeks.isNotEmpty()) TextButton({end="";weeks=""}) { Text("Clear end date") }
-        Input("Timezone",zone){zone=it}
+        if(end.isNotEmpty() || weeks.isNotEmpty()) LinkAction("Clear end date"){end="";weeks=""}
+        var expanded by rememberSaveable { mutableStateOf(false) }
+        NavRow("Timezone",zone,if(expanded) Cue.COLLAPSE else Cue.EXPAND){expanded=!expanded}
+        if(expanded) Input("Semester timezone",zone){zone=it}
         if(runCatching { ZoneId.of(zone) }.isFailure) {
             ZoneId.getAvailableZoneIds().filter { it.contains(zone,true) }.sorted().take(4).forEach { z->TextButton({zone=z}) {Text(z)} }
         }
         Text("Weekly days off",style=MaterialTheme.typography.titleMedium)
         Week(holidays,true){holidays=it}
         Sub("Weekly classes are hidden on days off. Explicit makeup classes still run.")
+        if(name.isBlank()) Sub("Enter a semester name to continue.")
         Action(if(t==null) "Continue" else "Save semester",name.isNotBlank() && through!=null) {
             val term=Term(t?.id ?: uid(),name.trim(),zone.trim(),start,requireNotNull(through),holidays)
             if(p==null) a.save(Plan(term),2) else a.save(p.copy(term=term))
@@ -201,7 +215,8 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
 }
 @Composable internal fun Remove(label:String,action:()->Unit) {
     var confirm by rememberSaveable { mutableStateOf(false) }
-    TextButton({confirm=true}) { Text(label,color=MaterialTheme.colorScheme.error) }
+    HorizontalDivider()
+    TextButton({confirm=true},Modifier.heightIn(min=48.dp)) { Text(label,color=MaterialTheme.colorScheme.error,textDecoration=androidx.compose.ui.text.style.TextDecoration.Underline) }
     if(confirm) AlertDialog(onDismissRequest={confirm=false},title={Text("$label?")},text={Text("This change cannot be undone.")},
         confirmButton={TextButton({confirm=false;action()}){Text("Remove")}},dismissButton={TextButton({confirm=false}){Text("Keep")}})
 }
@@ -223,11 +238,12 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
     Form("${if(id.isEmpty()) "Add" else "Edit"} $kind",close) {
         Input(if(teacher) "Full name" else "Course title",name){name=it}
         Input(if(teacher) "Initials (optional)" else "Course code (optional)",code){code=it}
-        TextButton({more=!more}) {Text(if(more) "Hide details" else "More details")}
+        NavRow(if(more) "Hide details" else "More details",cue=if(more) Cue.COLLAPSE else Cue.EXPAND){more=!more}
         if(more) if(teacher) {
             Input("Phone",phone){phone=it};Input("Email",email){email=it};Input("Office",office){office=it}
             Input("Department",dep){dep=it};Input("Designation",role){role=it}
         } else { Input("Type",type){type=it};Input("Credits",credits){credits=it} }
+        if(name.isBlank()) Sub(if(teacher) "Enter a teacher’s name to save." else "Enter a course title to save.")
         Action("Save $kind",name.isNotBlank()){ save(archived) }
         if(id.isNotEmpty()) {
             Sub("${links.size} linked classes. Archiving hides this entry from new selections without removing classes.")
