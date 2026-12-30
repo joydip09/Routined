@@ -2,7 +2,7 @@
 
 An offline class planner for **Android 8.0+**. Routined shows what’s happening now, where to go next, and how much time you have between classes. No account or server required.
 
-[Published APKs](https://github.com/joydip09/Routined/releases) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.7.1.md)
+[Published APKs](https://github.com/joydip09/Routined/releases) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.7.1.md) · [Changelog](CHANNELOG.md)
 
 **New to Routined?** Follow the [Starter Guide](docs/Starter_Guide.md) to schedule your first class, change one date, record attendance and choose alerts. Teachers and notifications are optional.
 
