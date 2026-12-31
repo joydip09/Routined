@@ -6,6 +6,23 @@ An offline class planner for **Android 8.0+**. Routined shows what’s happening
 
 **New to Routined?** Follow the [Starter Guide](docs/Starter_Guide.md) to schedule your first class, change one date, record attendance and choose alerts. Teachers and notifications are optional.
 
+## Interface preview
+
+| Today | Routine | Attendance by teacher |
+|:---:|:---:|:---:|
+| [![Current class, time remaining and next room](docs/screenshots/today.png)](docs/screenshots/today.png) | [![Weekly timetable with attendance controls](docs/screenshots/routine.png)](docs/screenshots/routine.png) | [![Course total, individual teacher records and a next-absence warning](docs/screenshots/attendance.png)](docs/screenshots/attendance.png) |
+
+<details>
+<summary>More screenshots: courses, class editor and settings</summary>
+
+| Courses | Edit a weekly class | Settings |
+|:---:|:---:|:---:|
+| [![Course directory with attendance percentages](docs/screenshots/courses.png)](docs/screenshots/courses.png) | [![Weekly class editor with day, time, teacher and room](docs/screenshots/class-editor.png)](docs/screenshots/class-editor.png) | [![Semester dates, clock format and color choices](docs/screenshots/settings.png)](docs/screenshots/settings.png) |
+
+</details>
+
+*Captured on Android using a fictional semester. Select any screenshot to view it full size.*
+
 ## Daily use · 0.7.2
 
 **Courses → a course → By teacher** shows separate registers alongside the overall total. Set **Minimum attendance (%)** in **Settings → Semester & weekly days off** (default 60%). Red warnings highlight a shortfall or a next absence that would put you below the minimum. Add an end date for recovery targets. See the [attendance guide](docs/Starter_Guide.md#record-attendance).
