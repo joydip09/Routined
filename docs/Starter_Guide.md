@@ -1,6 +1,6 @@
 # Getting started with Routined
 
-**For v0.7.1 and v0.7.0.** You only need a semester, a course and a class. Teachers, rooms, attendance and alerts can wait. Everything works offline without an account. In v0.7.1, open **Settings → Help → Getting started** for short answers in the app.
+**For v0.7.2.** You only need a semester, a course and a class. Teachers, rooms, attendance and alerts can wait. Everything works offline without an account. Open **Settings → Help → Getting started** for short answers in the app.
 
 [First class](#add-your-first-class) · [Schedule changes](#change-the-right-class) · [Attendance](#record-attendance) · [Alerts](#choose-your-alerts) · [Backups](#keep-a-private-backup)
 
@@ -56,6 +56,12 @@ The weekday and date-picker paths set different defaults. You can switch **Weekl
 **Days off vs. vacations:** Weekly days off hide regular classes but allow one-off extras. **Settings → Vacations** pauses all classes, including makeups, and their alerts through the last vacation date. Personal note reminders still work.
 
 ## Record attendance
+
+**Check a teacher’s register:** Tap **Courses → a course → By teacher**. The main total counts a joint class once. Each listed teacher gets the same mark, including for a makeup. Tap a teacher for their dates. A weekly transfer leaves past and ongoing classes with their original teachers. If a substitute taught one date, open **More** or **Change → Who taught this class?**, select everyone who taught it, then **Save teachers**. Use **Undo** immediately if needed. Older dates that cannot be matched safely appear under **Review teacher**.
+
+**Set your minimum:** Open **Settings → Semester & weekly days off → Minimum attendance (%)**. Enter a whole percentage from 1 to 100, then **Save semester**. The default is 60%. Exactly meeting the minimum is enough. The minimum applies separately to every teacher in each course.
+
+**Read a warning:** A red warning can mean the next absence would put you below your minimum, or that you’re already below it. For example, 5 of 8 is 62.5%. One more miss would put you at 55.6%. With two sessions left you can still reach 60% by attending one. Set the semester end for recovery targets. A teacher’s record stays visible after their final class. Review missing marks and teacher assignments before relying on projections. These estimates use your saved schedule; they are not an official exam decision.
 
 After a class ends, open **Routine** and select its date.
 

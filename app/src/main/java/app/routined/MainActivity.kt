@@ -53,13 +53,14 @@ class MainActivity:ComponentActivity() {
     internal val twelve get()=saved?.twelve ?: false
     internal val study get()=saved?.study ?: Study()
     internal var noteTarget by mutableStateOf<String?>(null)
+    internal var undoTeacher by mutableStateOf<Pair<Past,Past>?>(null)
     internal fun changeStudy(value:Study,clock:Boolean=twelve,after:()->Unit={}) {
         val before=saved ?: return
         task({ synchronized(RoutineAlarmScheduler) {
             PlannerStore.db(this).changeStudy(before,value,clock).also {
                 if(before.study.notes!=value.notes || before.twelve!=clock) RoutineAlarmScheduler.requestRebuild(this)
             }
-        } }) { saved=it;if(before.study.rows!=value.rows) retire(Tip.ATTENDANCE);after() }
+        } }) { saved=it;undoTeacher=null;if(before.study.rows!=value.rows) retire(Tip.ATTENDANCE);after() }
     }
     internal val step get()=saved?.revision?.step ?: 0
     internal val hasLegacy get()=legacy!=null
@@ -100,14 +101,14 @@ class MainActivity:ComponentActivity() {
             if(data!=null) RoutineAlarmScheduler.requestRebuild(this)
         }
     }
-    internal fun save(value:Plan,next:Int=step,options:Portable?=null,after:()->Unit={ route="" }) {
+    internal fun save(value:Plan,next:Int=step,options:Portable?=null,minimum:Int?=null,after:()->Unit={ route="" }) {
         val expected=saved?.revision?.number ?: 0L
         val incoming=preview
         task({
-            val updated=PlannerStore.save(applicationContext,value,expected,options,next,incoming?.study,incoming?.twelve)
+            val updated=PlannerStore.save(applicationContext,value,expected,options,next,incoming?.study,incoming?.twelve,minimum)
             updated to updated.plan.withHistory(updated.study,java.time.Instant.now())
         }) { (s,data) ->
-            saved=s;legacy=null;schedule=data;preview=null;prefs()
+            saved=s;legacy=null;schedule=data;preview=null;undoTeacher=null;prefs()
             // Opt in only at the first manual semester commit, never on upgrade or restore.
             if(incoming!=null) persistTips(emptySet())
             else if(expected==0L && next==2) persistTips(Tip.entries.toSet())
@@ -149,7 +150,7 @@ class MainActivity:ComponentActivity() {
         if(uri==null) return
         val p=plan ?: return
         task({
-            val data=when(kind) { "backup"->Transfer.archive(Archive(2,p,portable(),study,twelve));"classic"->Transfer.classic(p);else->Transfer.share(p) }
+            val data=when(kind) { "backup"->Transfer.archive(Archive(3,p,portable(),study,twelve));"classic"->Transfer.classic(p);else->Transfer.share(p) }
             requireNotNull(contentResolver.openOutputStream(uri,"wt")) { "Cannot write document" }.use { it.write(data.toByteArray()) }
         }) { message="Export saved." }
     }

@@ -1,6 +1,8 @@
 # Design decisions
 
-**v0.7.1 development:** [First-use guidance and clearer controls](docs/PLAN-0.7.1.md). Use `NavRow` for destinations and disclosures, `LinkAction` for immediate secondary actions, and filled buttons for the main task. Only a newly created semester opts into inline guidance. Dismissal and task completion retire tips in local preferences outside backups. Existing installs and imports stay quiet. See the [Starter Guide](docs/Starter_Guide.md).
+**v0.7.2:** Keep a single highlight behind stationary navigation icons. Follow the pager during taps and drags. Show a named attendance warning on the next affected session without prompting or blocking a mark. Distinguish incomplete records from confirmed shortfalls.
+
+**v0.7.1:** [First-use guidance and clearer controls](docs/PLAN-0.7.1.md). Use `NavRow` for destinations and disclosures, `LinkAction` for immediate secondary actions, and filled buttons for the main task. Only a newly created semester opts into inline guidance. Dismissal and task completion retire tips in local preferences outside backups. Existing installs and imports stay quiet. See the [Starter Guide](docs/Starter_Guide.md).
 
 ## Attendance and navigation
 

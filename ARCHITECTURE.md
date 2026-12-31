@@ -1,5 +1,7 @@
 # Architecture
 
+Schema 3 auto-migrates from schema 2. The first transactional read matches legacy history by source, course, date and unambiguous staff snapshot. Attribution is 0 before migration, 1 for known assignments (including an empty list), 2 for manual review. Stable teacher IDs live in `Past`; `StudyState` holds the private minimum and any ongoing transfer snapshot. `Study.kt` resolves the calendar once per report on a worker. `Registers.kt` groups by course and teacher independently of the course total; `Eligibility.kt` compares integer counts at both bounds of incomplete records. `SlidingBar.kt` tracks fractional pager position rather than waiting for selected-tab semantics.
+
 ## Scope and principles
 
 One local Room database owns one active semester. Markdown is an optional exchange format, not a live source. A 0.5.x snapshot is read only until the first successful database commit. No account or network is required.

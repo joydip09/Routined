@@ -1,6 +1,6 @@
 # Development handoff
 
-**[Routined 0.7.1](docs/RELEASE-0.7.1.md)** · [Implementation plan](docs/PLAN-0.7.1.md) · [Verification](docs/TESTING.md) · [Remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
+**[Routined 0.7.2](docs/RELEASE-0.7.2.md)** · [Implementation plan](docs/PLAN-0.7.2.md) · [Verification](docs/TESTING.md) · [Remaining work](TODO.md). `tools/icons.py` and `tools/check_ui.py` are optional artwork and wiring tools.
 
 `Guidance.kt` holds display rules. `Controls.kt` contains shared actions and offline help. Keep help synchronized with the [Starter Guide](docs/Starter_Guide.md). Test both fresh setup and an existing routine: the absence of guidance preferences must not activate tips on upgrade.
 

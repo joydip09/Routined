@@ -1,5 +1,14 @@
 # Routined — everyday improvements
 
+## v0.7.2 — Attendance by teacher and sliding navigation
+
+[Attendance plan](docs/PLAN-0.7.2.md) · [Sliding navigation indicator](docs/PLAN-0.7.2.md#sliding-navigation-indicator)
+
+- [x] Separate teacher registers with joint sessions, makeups, dated corrections and Undo.
+- [x] Configurable minimum (default 60%), next-miss warnings and recovery targets.
+- [x] Transfer future classes without changing earlier records. Keep personal settings and teacher corrections in private backups only.
+- [x] Slide one continuous highlight across navigation icons during taps and swipes.
+
 ## v0.7.1 — First use and clearer controls
 
 [Plan and acceptance checks](docs/PLAN-0.7.1.md) · [Current starter guide](docs/Starter_Guide.md)

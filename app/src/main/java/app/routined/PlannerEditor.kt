@@ -177,6 +177,8 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
     var name by field(t?.name.orEmpty());var zone by field(t?.zone ?: ZoneId.systemDefault().id)
     var start by field(t?.start ?: LocalDate.now().toString());var end by field(t?.end.orEmpty())
     var weeks by field()
+    var threshold by field(a.study.minimum.toString())
+    val minimum=threshold.toIntOrNull()?.takeIf { it in 1..100 && threshold.all(Char::isDigit) }
     val through=if(weeks.isBlank()) end else semesterEnd(start,weeks)
     var holidays by rememberSaveable { mutableStateOf(t?.holidays.orEmpty()) }
     Form(if(t==null) "Create routine · 1 of 4" else "Semester details",close) {
@@ -196,10 +198,14 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
         Text("Weekly days off",style=MaterialTheme.typography.titleMedium)
         Week(holidays,true){holidays=it}
         Sub("Weekly classes are hidden on days off. Explicit makeup classes still run.")
+        OutlinedTextField(threshold,{threshold=it.trim()},full,label={Text("Minimum attendance (%)")},singleLine=true,
+            keyboardOptions=androidx.compose.foundation.text.KeyboardOptions(keyboardType=androidx.compose.ui.text.input.KeyboardType.Number),
+            isError=minimum==null,shape=shape)
+        Sub(if(minimum==null) "Enter a whole number from 1 to 100." else "Applies separately to each teacher. Changing this won’t change your marks.")
         if(name.isBlank()) Sub("Enter a semester name to continue.")
-        Action(if(t==null) "Continue" else "Save semester",name.isNotBlank() && through!=null) {
+        Action(if(t==null) "Continue" else "Save semester",name.isNotBlank() && through!=null && minimum!=null) {
             val term=Term(t?.id ?: uid(),name.trim(),zone.trim(),start,requireNotNull(through),holidays)
-            if(p==null) a.save(Plan(term),2) else a.save(p.copy(term=term))
+            if(p==null) a.save(Plan(term),2,minimum=minimum) else a.save(p.copy(term=term),minimum=minimum)
         }
     }
 }
@@ -249,7 +255,7 @@ internal fun Int.dayName()=DayOfWeek.of(this).name.lowercase().replaceFirstChar 
             Sub("${links.size} linked classes. Archiving hides this entry from new selections without removing classes.")
             links.forEach { Sub("${it.date.ifEmpty { it.day.dayName() }} · ${displayTime(it.from)} · ${it.room}") }
             OutlinedButton({save(!archived)}) {Text(if(archived) "Restore" else "Archive $kind")}
-            if(a.study.notes.any { it.course==id } || a.study.rows.any { it.course==id }) Sub("Archive to keep notes and attendance history.")
+            if(a.study.notes.any { it.course==id } || a.study.rows.any { it.course==id || id in it.teacherIds } || id in a.study.carry?.teacherIds.orEmpty()) Sub("Archive to keep notes and attendance history.")
             else if(links.isEmpty()) Remove("Delete $kind") { a.save(p.copy(courses=p.courses.filterNot { it.id==id },teachers=p.teachers.filterNot { it.id==id })) }
         }
     }

@@ -24,8 +24,8 @@ import java.time.format.DateTimeFormatter
     val a=LocalPlanner.current
     val plan=a.plan ?: return null
     val study=a.study
-    var result by remember(plan) { mutableStateOf<Progress?>(null) }
-    LaunchedEffect(plan,study.rows,study.through,now.epochSecond/60) {
+    var result by remember(plan,study.minimum) { mutableStateOf<Progress?>(null) }
+    LaunchedEffect(plan,study,now.epochSecond/60) {
         try { result=withContext(Dispatchers.Default) { plan.progress(study,now) } }
         catch(e:IllegalArgumentException) { a.tell(e.message.orEmpty()) }
     }
@@ -38,6 +38,8 @@ import java.time.format.DateTimeFormatter
     val row=a.study.rows.find { it.key()==entry.key() } ?: entry
     val course=a.plan?.courses?.find { it.id==row.course } ?: return
     var dialog by rememberSaveable(row.slot,row.date) { mutableStateOf(false) }
+    var teacher by rememberSaveable(row.slot,row.date) { mutableStateOf(false) }
+    if(teacher) CorrectTeacher(row){teacher=false}
     var confirm by rememberSaveable(row.slot,row.date) { mutableStateOf(false) }
     fun apply(change:Past) {
         if(change.end()>Instant.now()) { a.tell("This class has not ended.");return }
@@ -67,6 +69,7 @@ import java.time.format.DateTimeFormatter
             if(confirm) Text("Exclude this session from attendance and progress. Restoring it brings back your previous mark.")
             else if(row.canceled) Text("This session does not count toward attendance.") else {
                 Options(listOf("Attended","Absent","Unmarked"),row.status){ apply(row.copy(status=it)) }
+                NavRow("Who taught this class?",row.staff){dialog=false;teacher=true}
                 LinkAction("Class was canceled"){confirm=true}
                 Sub("Absent means you missed a class that took place.")
             }
@@ -74,9 +77,10 @@ import java.time.format.DateTimeFormatter
     },confirmButton={TextButton({if(confirm || row.canceled) apply(row.copy(canceled=!row.canceled)) else dialog=false}) { Text(if(confirm) "Exclude class" else if(row.canceled) "Restore" else "Done") }},dismissButton={if(confirm || row.canceled) TextButton({dialog=false;confirm=false}){Text("Back")}})
 }
 
-@Composable internal fun History(progress:Progress,course:String?,close:()->Unit) {
+@Composable internal fun History(progress:Progress,course:String?,teacher:String?=null,close:()->Unit) {
     var filter by field(if(course==null) "Unmarked" else "All")
-    val entries=progress.past.asReversed().filter { (course==null || course==it.course) && (filter=="All" || it.unmarked()) }
+    val entries=progress.past.asReversed().filter { (course==null || course==it.course) && (filter=="All" || it.unmarked()) &&
+        (teacher==null || teacher in it.teacherIds || teacher.isEmpty() && it.teacherIds.isEmpty()) }
     Dialog(close,properties=DialogProperties(usePlatformDefaultWidth=false)) {
         Surface(Modifier.fillMaxSize()) {
             Column(Modifier.safeDrawingPadding().padding(horizontal=18.dp)) {
@@ -84,6 +88,8 @@ import java.time.format.DateTimeFormatter
                     Text("Attendance history",Modifier.weight(1f),style=MaterialTheme.typography.headlineSmall)
                     TextButton(close){Text("Close")}
                 }
+                if(teacher!=null) Sub(LocalPlanner.current.plan?.teachers?.find { it.id==teacher }?.name ?: "Review teacher")
+                UndoTeacher()
                 Options(listOf("All","Unmarked"),filter){filter=it}
                 if(entries.isEmpty()) Text(if(filter=="All") "No completed classes yet." else "All caught up. No unmarked classes.")
                 key(filter) { LazyColumn(verticalArrangement=Arrangement.spacedBy(10.dp),contentPadding=PaddingValues(vertical=12.dp)) {
@@ -98,13 +104,12 @@ import java.time.format.DateTimeFormatter
     val a=LocalPlanner.current
     val t=progress.stats(c.id)
     var history by rememberSaveable { mutableStateOf(false) }
-    val percent=t.percent
     val ratio by animateFloatAsState(if(t.held==0) 0f else t.attended.toFloat()/t.held,label="Attendance")
     Surface(shape=RoundedCornerShape(18.dp),color=MaterialTheme.colorScheme.surfaceContainerHigh) {
         Column(Modifier.fillMaxWidth().padding(16.dp),verticalArrangement=Arrangement.spacedBy(8.dp)) {
             Row(verticalAlignment=Alignment.CenterVertically) {
                 Text("Attendance",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)
-                Text(percent?.let { "$it%" } ?: "—",style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.primary)
+                Text(percentText(t.attended,t.held),style=MaterialTheme.typography.headlineSmall,color=MaterialTheme.colorScheme.primary)
             }
             LinearProgressIndicator(progress={ratio},modifier=Modifier.fillMaxWidth())
             Text("${t.attended} / ${t.held} attended · ${t.absent} absent")
@@ -120,6 +125,7 @@ import java.time.format.DateTimeFormatter
         }
     }
     if(history) History(progress,c.id){history=false}
+    TeacherPanel(c.id,progress)
     val notes=a.study.notes.filter { it.course==c.id }.sortedWith(compareBy({it.done},{it.due.isEmpty()},{it.due}))
     Row(verticalAlignment=Alignment.CenterVertically) {
         Text("Notes & reminders",Modifier.weight(1f),style=MaterialTheme.typography.titleMedium)

@@ -2,11 +2,13 @@
 
 An offline class planner for **Android 8.0+**. Routined shows what’s happening now, where to go next, and how much time you have between classes. No account or server required.
 
-[Published APKs](https://github.com/joydip09/Routined/releases) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.7.1.md) · [Changelog](CHANNELOG.md)
+[Published APKs](https://github.com/joydip09/Routined/releases) · [Example timetable](FORMAT.md) · [Release notes](docs/RELEASE-0.7.2.md) · [Changelog](CHANNELOG.md)
 
 **New to Routined?** Follow the [Starter Guide](docs/Starter_Guide.md) to schedule your first class, change one date, record attendance and choose alerts. Teachers and notifications are optional.
 
-## Daily use · 0.7.1
+## Daily use · 0.7.2
+
+**Courses → a course → By teacher** shows separate registers alongside the overall total. Set **Minimum attendance (%)** in **Settings → Semester & weekly days off** (default 60%). Red warnings highlight a shortfall or a next absence that would put you below the minimum. Add an end date for recovery targets. See the [attendance guide](docs/Starter_Guide.md#record-attendance).
 
 - Swipe between tabs or tap the navigation bar. **Routine** stays in the selected Sunday–Saturday week. **Today** returns to the current week. **+ Class** defaults to Weekly from a weekday and One date from the date picker.
 - After a session ends, tap **Attended** or **Absent**. Use **More** for a class that was canceled. Review unmarked sessions together or correct a mark from history. No answer is treated as an automatic absence.
@@ -22,9 +24,9 @@ Start with **Create a routine**, **Import from Markdown** or **Restore backup**.
 - **Courses:** Manage courses, teachers and archived entries. In **Settings**, change weekly days off, vacation ranges and alerts.
 - **Data management:** Save a private JSON backup before uninstalling or replacing your semester. Restore replaces rather than merges. Recheck alarm access and select your sound again. [Markdown exports](FORMAT.md) are for sharing, not complete backups.
 
-## Install v0.7.1
+## Install v0.7.2
 
-1. Use `Routined-0.7.1-release.apk` from the maintainer or the matching GitHub release when available. Install over the official app without uninstalling. The v0.6.0 database upgrades automatically.
+1. Use `Routined-0.7.2-release.apk` from the maintainer or the matching GitHub release when available. Install over the official app without uninstalling. The database upgrades automatically. Review any earlier sessions whose teacher could not be matched.
 2. Open the APK and tap **Install**. If Android asks, allow installation from the browser or file manager you used. You can turn that permission off afterward.
 3. Open Routined. From 0.6.0, no import is needed. From 0.5.x, review **Use saved routine** or import your original Markdown file if no saved copy is available.
 

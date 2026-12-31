@@ -5,6 +5,9 @@ import kotlinx.serialization.*
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonArray
 
 @Serializable data class Portable(val mode:String="System",val accent:String="System",val reminders:Boolean=true,
     val lead:Int=10,val alarm:Boolean=false,val minutes:Int=40,val vibrate:Boolean=true,val timeout:Int=3,
@@ -13,7 +16,14 @@ import kotlinx.serialization.json.jsonPrimitive
 @Serializable data class Archive(val version:Int,val routine:Plan,val preferences:Portable,val study:Study,val twelve:Boolean)
 
 object Transfer {
-    fun archive(value:Archive)=json.encodeToString(value)
+    fun archive(value:Archive):String {
+        val text=json.encodeToString(value)
+        if(value.version!=2) return text
+        val root=json.parseToJsonElement(text).jsonObject
+        val study=root.getValue("study").jsonObject
+        val rows=JsonArray(study.getValue("rows").jsonArray.map { JsonObject(it.jsonObject-"teacherIds"-"attribution") })
+        return JsonObject(root+("study" to JsonObject(study-"minimum"-"carry"+("rows" to rows)))).toString()
+    }
     fun readArchive(text:String):Archive {
         val tree=json.parseToJsonElement(text)
         if(tree.jsonObject["version"]?.jsonPrimitive?.content=="1") {
@@ -21,9 +31,13 @@ object Transfer {
             return Archive(2,old.routine,old.preferences,Study(),false)
         }
         val data=json.decodeFromString<Archive>(text)
-        require(data.version==2 && tree==json.parseToJsonElement(archive(data))) { "Incomplete or unsupported backup" }
+        require(data.version in 2..3 && tree==json.parseToJsonElement(archive(data))) { "Incomplete or unsupported backup" }
         restore(backup(Backup(1,data.routine,data.preferences)))
         data.study.validate(data.routine)
+        if(data.version==2) {
+            val rows=data.routine.resolveHistory(data.study.rows.map { it.copy(attribution=0) })
+            return data.copy(study=data.study.copy(rows=rows))
+        }
         return data
     }
     internal val json=Json { encodeDefaults=true }

@@ -32,7 +32,7 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 
 data class ReminderSettings(val enabled: Boolean, val minutes: Int, val notificationsAllowed: Boolean, val exactAllowed: Boolean)
-private enum class Destination(val label:String,val icon:Int) {
+internal enum class Destination(val label:String,val icon:Int) {
     TODAY("Today",R.drawable.ic_today), ROUTINE("Routine",R.drawable.ic_week),
     DIRECTORY("Courses",R.drawable.ic_book), SETTINGS("Settings",R.drawable.ic_settings)
 }
@@ -77,7 +77,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
     val pager=rememberPagerState { Destination.entries.size }
     val scope=rememberCoroutineScope()
     val dest=Destination.entries[pager.settledPage]
-    fun navigate(tab:Destination) { scope.launch { pager.animateScrollToPage(tab.ordinal) } }
+    fun navigate(tab:Destination) { scope.launch { pager.glide(tab.ordinal) } }
     var selected by remember(schedule) { mutableStateOf<Lesson?>(null) }
     var linked by remember { mutableStateOf<ClassTarget?>(null) }
     val open:(Lesson)->Unit = { linked=null; selected=it }
@@ -128,14 +128,9 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
     }
     BackHandler(dest!=Destination.TODAY && selected==null){ navigate(Destination.TODAY) }
     Scaffold(containerColor=colors.background,bottomBar={
-        NavigationBar(containerColor=colors.surfaceContainer,tonalElevation=0.dp) {
-            Destination.entries.forEach { tab ->
-                NavigationBarItem(dest==tab,{ navigate(tab) },icon={ Glyph(tab.icon,size=23) },
-                    label={ Text(tab.label,style=type.labelMedium,fontWeight=if(dest==tab) FontWeight.Bold else FontWeight.Normal) },
-                    colors=NavigationBarItemDefaults.colors(indicatorColor=colors.primary,selectedIconColor=colors.onPrimary,selectedTextColor=colors.primary))
-            }
-        }
+        Surface(color=colors.surfaceContainer) { SlidingBar(pager,dest,::navigate) }
     }) { inner ->
+        CompositionLocalProvider(LocalProgress provides report(now)) {
         HorizontalPager(state=pager,modifier=Modifier.fillMaxSize().padding(inner).imePadding(),userScrollEnabled=planner.route.isEmpty()) { page ->
             val dest=Destination.entries[page]
             Box(Modifier.fillMaxSize(),contentAlignment=Alignment.TopCenter) {
@@ -165,6 +160,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
                         Destination.DIRECTORY -> DirectoryScreen(schedule,open,now)
                         else -> Unit
                     }
+                }
                 }
             }
         }
@@ -242,6 +238,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
         if(focused!=null) item {
             val onBreak = t.current == null && focused in t.today && t.today.any { !now.isBefore(it.end.toInstant()) }
             Hero(focused,t.current!=null,onBreak,now,open)
+            ClassRisk(focused.lesson.slotId,focused.start.toLocalDate().toString())
         }
         else if(schedule.end?.let { today>it }==true) item { Empty("Semester ended","Review attendance in Courses.") }
         else if(today>=schedule.start && !schedule.onVacation(today)) item { Empty("No upcoming classes","Check Routine for schedule changes or add a class.") }
@@ -258,7 +255,10 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
         items(schedule.canceled.filter { it.end.toInstant() > now }) { CanceledRow(it,setCanceled) }
         if(t.displayClasses.isNotEmpty()) item { Heading(if(t.showingTomorrow) "Tomorrow’s classes" else "Today’s classes",count(t.displayClasses.size)) }
         else if(focused!=null && today>=schedule.start && !schedule.onVacation(today)) item { Sub("No classes on ${t.displayDate}. See Routine for the week.") }
-        items(t.displayClasses) { row -> LessonRow(row.lesson,{open(row)},row==t.current,!now.isBefore(row.end.toInstant())) }
+        items(t.displayClasses) { row ->
+            LessonRow(row.lesson,{open(row)},row==t.current,!now.isBefore(row.end.toInstant()))
+            if(row!=focused) ClassRisk(row.lesson.slotId,row.start.toLocalDate().toString())
+        }
         item { Info(R.drawable.ic_week,"Weekly routine  ·  ${schedule.timezone.id}") }
     }
 }
@@ -317,7 +317,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
     val date=if(picked.isEmpty()) today else picked.asDate()
     val day=date.dayOfWeek
     val changed=date in schedule.overrides || schedule.onVacation(date)
-    val progress=report(now)
+    val progress=LocalProgress.current
     var review by rememberSaveable { mutableStateOf(false) }
     if(review && progress!=null) History(progress,null){review=false}
     val completed=progress?.past.orEmpty().filter { it.date==date.toString() }
@@ -367,12 +367,15 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
                     val (title,body)=dayMessage(schedule,date,planner.plan?.slots?.isEmpty()==true)
                     Empty(title,body)
                 }
+                if(planner.undoTeacher!=null) item { UndoTeacher() }
                 if(unmarked>0) item { Sub("$unmarked unmarked on this day") }
                 items(completed,key={it.slot+":"+it.date}) { AttendanceCard(it) }
                 items(classes) { lesson -> LessonRow(lesson,{
                     val event=ScheduleTimeline.onDate(schedule,date).firstOrNull { it.lesson==lesson }
                     if(event!=null) openEvent(event) else open(lesson)
-                }) }
+                })
+                    ClassRisk(lesson.slotId,date.toString())
+                }
                 items(schedule.canceled.filter { it.start.toLocalDate()==date && it.end.toInstant()>now }) { CanceledRow(it,setCanceled) }
                 if(progress!=null) routineTip(planner.tips,unmarked>0,classes.isNotEmpty())?.let { tip -> item { InlineTip(tip) } }
                 item { Info(R.drawable.ic_week,"${if(changed) "Adjusted schedule" else "Weekly pattern"}  ·  ${schedule.timezone.id}") }
@@ -384,7 +387,7 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
 @OptIn(ExperimentalLayoutApi::class)
 @Composable private fun DirectoryScreen(schedule:Schedule,open:(Lesson)->Unit,now:Instant) {
     val planner=LocalPlanner.current
-    val progress=report(now)
+    val progress=LocalProgress.current
     var faculty by rememberSaveable { mutableStateOf(false) }
     var query by rememberSaveable { mutableStateOf("") }
     var detail by remember(schedule) { mutableStateOf<String?>(null) }
@@ -414,7 +417,8 @@ fun RoutinedApp(schedule:Schedule?,appearance:AppearanceSettings,
                             Text(e.key,style=type.labelMedium,color=colors.primary); Text(e.value,style=type.titleMedium)
                             if(!faculty && progress!=null) planner.plan?.courses?.find { it.label==e.key }?.let { c ->
                                 val t=progress.stats(c.id)
-                                Sub(if(t.held==0) "No classes held yet" else "${t.attended}/${t.held} attended · ${t.percent}%" + if(t.unmarked>0) " provisional · ${t.unmarked} unmarked" else "")
+                                Sub(if(t.held==0) "No classes held yet" else "${t.attended}/${t.held} attended · ${percentText(t.attended,t.held)}" + if(t.unmarked>0) " provisional · ${t.unmarked} unmarked" else "")
+                                RegisterWarning(progress.registers[c.id].orEmpty())
                             }
                         }
                         Glyph(R.drawable.ic_right,size=18,tint=colors.onSurfaceVariant)

@@ -6,6 +6,8 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.unit.dp
 import java.time.*
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable internal fun ClassForm(a:MainActivity,p:Plan,close:()->Unit) {
@@ -20,14 +22,29 @@ import java.time.*
     var room by field(old?.room.orEmpty());var type by field(old?.type.orEmpty())
     var inline by field();var confirm by field()
     val affected=old?.let { p.datesFor(it.id) }.orEmpty()
-    fun save() {
+    fun candidate():Plan {
         val joins=if(old?.teachers==teachers) old.joins else ""
         val rows=(if(dated) listOf(day.asDate().dayOfWeek.value) else selected).map { d ->
             Slot(if(once || old==null) uid() else old.id,course,d,from,until,teachers,room.trim(),if(dated) day else "",
                 if(once) requireNotNull(old).id else old?.origin.orEmpty(),if(once) a.date else old?.original.orEmpty(),joins,type.trim())
         }
-        val next=p.copy(slots=p.slots.filterNot { !once && it.id==old?.id }+rows)
-        a.save(next)
+        return p.copy(slots=p.slots.filterNot { !once && it.id==old?.id }+rows)
+    }
+    fun save()=a.save(candidate())
+    val transfer=old!=null && !dated && old.teachers!=teachers
+    var preview by remember { mutableStateOf("") }
+    LaunchedEffect(confirm) {
+        preview=""
+        if(confirm.isNotEmpty() && transfer && old!=null) {
+            val plan=candidate();val study=a.study
+            fun names(ids:List<String>)=ids.joinToString(" + ") { id -> p.teachers.first { it.id==id }.name }.ifEmpty { "Unassigned" }
+            try {
+                val (first,count)=withContext(Dispatchers.Default) { plan.transferWindow(old.id,Instant.now(),study) }
+                preview="${names(old.teachers)} → ${names(teachers)}\n"+
+                    (if(first==null) "No upcoming sessions" else "From $first"+(count?.let { " · $it remaining" } ?: ""))+
+                    "\nClasses already started keep their teachers. Dated exceptions stay separate.\n\n"
+            } catch(e:IllegalArgumentException) { confirm="";a.tell(e.message ?: "Check the class details.") }
+        }
     }
     Form(when { once->"Only this date";old!=null && !dated->"Edit weekly series";old!=null->"Edit dated class";else->"Add class" },close) {
         if(old==null) Options(listOf("Weekly","One date"),if(dated) "One date" else "Weekly"){dated=it=="One date"}
@@ -74,7 +91,7 @@ import java.time.*
                 a.save(p.copy(slots=p.slots-old))
             } else Sub("Linked changes on ${affected.joinToString()}. Resolve them in Manage classes before deleting this class.")
         }
-        if(confirm.isNotEmpty()) AlertDialog(onDismissRequest={confirm=""},title={Text("Edit weekly series?")},text={Text(confirm)},confirmButton={TextButton({confirm="";save()}){Text("Update series")}},dismissButton={TextButton({confirm=""}){Text("Cancel")}})
+        if(confirm.isNotEmpty()) AlertDialog(onDismissRequest={confirm=""},title={Text("Edit weekly series?")},text={Text(preview+confirm)},confirmButton={TextButton({confirm="";save()},enabled=!transfer || preview.isNotEmpty()){Text("Update series")}},dismissButton={TextButton({confirm=""}){Text("Cancel")}})
         if(inline.isNotEmpty()) DirectoryForm(a,p,inline,"",{inline=""}) { if(inline=="teacher") teachers=teachers+it else course=it }
     }
 }

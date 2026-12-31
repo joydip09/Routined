@@ -1,5 +1,12 @@
 # Testing Routined
 
+## 0.7.2 · Attendance by teacher and sliding navigation
+
+- All 96 JVM tests passed in both debug and release. All 11 isolated Android tests passed. No skips. Debug/release lint: 36/33 warnings, no errors. Signature v2/v3, alignment, unchanged permissions and signing continuity verified.
+- Upgraded a populated v0.7.1 test app on a physical phone. Preserved 13 of 16 attended and a private note, separated 5/8 from 8/8, checked the next-miss warning in Today, Routine and Courses, moved one absence to the other teacher and undid the correction. Rejected 101%, saved 75% and verified after restart. Transferred three future sessions and verified the prior teacher retained 5/8 and a final warning with none remaining.
+- Inspected dark-theme phone screenshots and sampled navigation motion. The white indicator remained present throughout a 422-frame recording of taps, a long jump, partial and full swipes and rapid retargeting. JVM tests cover reversed coordinates; the large-text device test exercises the shared action row.
+- Still manual: full TalkBack walkthrough, disabled-animation and narrow-screen matrix, real file-picker round trips, and prolonged standby/reboot. Backup compatibility, private field redaction and correction persistence were exercised in code.
+
 ## 0.7.1 · First use and clearer controls
 
 Isolated debug build, version code 11. All 85 JVM and 10 connected Android tests passed without skips. Debug lint: 36 warnings, no errors. Debug APK and test assembly, UI wiring and whitespace checks passed.

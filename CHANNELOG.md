@@ -2,6 +2,15 @@
 
 Changes are listed newest first. Dates for tagged versions come from Git. Each version links to its release notes, including installation instructions and the APK checksum. For current instructions, see the [Starter Guide](docs/Starter_Guide.md).
 
+## [v0.7.2](docs/RELEASE-0.7.2.md) — 2026-12-31
+
+**Teacher attendance and sliding navigation**
+
+- Added individual teacher registers alongside course totals, automatic makeup attribution and per-session teacher corrections with Undo.
+- Added a semester minimum (default 60%), next-miss warnings and remaining-class targets. Weekly transfers preserve earlier attendance.
+- Added private JSON v3 backups, with earlier versions still readable. Neither Markdown format includes personal attendance data.
+- Replaced separate tab highlights with one pill that follows the page during taps and swipes.
+
 ## [v0.7.1](docs/RELEASE-0.7.1.md) — 2026-12-30
 
 **Easier setup and clearer controls**

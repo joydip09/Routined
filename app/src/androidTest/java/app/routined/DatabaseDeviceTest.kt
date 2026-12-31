@@ -25,6 +25,18 @@ class DatabaseDeviceTest {
             assertEquals(Study(),db.commit(plan,c.revision.number,replacement=Study()).study)
         } finally { db.clearAllTables() }
     }
+    @Test fun privateTeacherCorrectionAndMinimumSurviveRestore() {
+        try {
+            val initial=db.commit(plan,0,minimum=75)
+            val row=plan.progress(initial.study,Instant.parse("2026-01-06T00:00:00Z")).past.single()
+            assertEquals(listOf("T"),row.teacherIds)
+            val updated=db.changeStudy(initial,initial.study.copy(rows=listOf(row.copy(teacherIds=emptyList(),status="Absent"))))
+            val data=Transfer.readArchive(Transfer.archive(Archive(3,plan,Portable(),updated.study,false)))
+            db.commit(plan,updated.revision.number,replacement=data.study)
+            assertEquals(updated.study,db.data().load()!!.study)
+            assertEquals(75,db.data().load()!!.study.minimum)
+        } finally { db.clearAllTables() }
+    }
     @Test fun staleWriteAndInterruptedSavePreserveCommittedRows() {
         try {
             val first=db.commit(plan,0,step=3)
